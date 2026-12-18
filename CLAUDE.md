@@ -17,14 +17,14 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   error los lee un lector de pantalla tal cual.
 - **Datos personales de estudiantes (Ley 1581 de 2012):** datos mínimos (sin documento de
   identidad), seudónimos en los reportes de investigación y consentimiento informado.
-- Requerimientos que tocan esta API (numeración de `docs/entregables/especificacion-requerimientos.md`
-  0.3): RF-23 (registro de intentos), RF-25 (exportar CSV), RF-27 (cuentas de estudiantes),
+- Requerimientos que tocan esta API (numeración de `docs/entregables/especificacion-requerimientos.md`,
+  estable entre versiones): RF-23 (registro de intentos), RF-25 (exportar CSV), RF-27 (cuentas de estudiantes),
   RF-28 (consultar y exportar progreso), RF-29 (roles), RF-30 (acceso del estudiante con código),
   RF-31 y RF-32 (grupos y asignación de módulos), RF-33 (panel del tutor), RF-38 (autoregistro del
   estudiante), RF-39 (sesiones), RF-41 (módulos propios del tutor), RF-42 (metas por sesión) y
   RF-43 (registro del tutor con aprobación). Los contenidos salen de RF-08 (series) y de la tabla
   del alfabeto (ADR-0006). Ninguno está implementado todavía.
-- Sin RF en la especificación 0.3: la sincronización sin conexión. Si se retoma, primero se agrega
+- Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
 ## Etapa actual: versión de prueba
@@ -182,30 +182,22 @@ Fuente de verdad: `../../docs/metodologia/flujo-de-trabajo.md` (espacio de traba
   integra con squash merge: el título del PR queda como commit.
 - No incluir enlaces de sesión en commits ni en PRs.
 
-## Diferencias con la propuesta (`../braille-api/CLAUDE.md`)
+## Diferencias con la propuesta del espacio de trabajo
 
-La propuesta del espacio de trabajo describe otro backend. Ninguna de estas diferencias está
-resuelta: registrarlas aquí no cambia ni el código ni la propuesta. Resolverlas exige un ADR.
+ADR-0004, ADR-0006 y ADR-0008 ya resolvieron el framework, la organización en módulos y el origen
+del alfabeto. Las diferencias que siguen no están resueltas: registrarlas aquí no cambia ni el
+código ni la propuesta. Resolverlas exige un ADR.
 
-| Tema                 | Propuesta (`braille-api`, ADR-0002 y ADR-0004 propuesto) | Código actual                                                   |
-| -------------------- | -------------------------------------------------------- | --------------------------------------------------------------- |
-| Framework            | Express + Zod                                            | NestJS 12 + Fastify (sin ADR que lo registre)                   |
-| Gestor de paquetes   | npm                                                      | pnpm (`npm` no se usa)                                          |
-| Organización         | Capas `domain/application/infrastructure/presentation`   | Módulos NestJS por dominio (`salud`, `config`…)                 |
-| Casos de uso         | Una clase `*.use-case.ts` con `execute(input)`           | Servicios NestJS; aún no hay casos de uso                       |
-| Prefijo de rutas     | `/api/v1`, recursos en inglés (`/students`)              | `/v1`, recursos en español (`/v1/salud`)                        |
-| Validación y OpenAPI | Esquemas Zod que generan OpenAPI                         | Zod solo para configuración; OpenAPI con decoradores Swagger    |
-| Errores              | Problem Details con `code` (`LETTER_NOT_FOUND`)          | Problem Details sin `code`; campo extra `errores`               |
-| Base de datos        | Prisma + SQLite (dev y pruebas)                          | Prisma 7 + PostgreSQL 17 (Docker, puerto 5467)                  |
-| Pruebas              | Integración con Supertest y SQLite                       | E2E con `app.inject` y Prisma simulado                          |
-| Lint                 | `lint`, `format`, `typecheck` (sin herramienta fijada)   | oxlint + Prettier                                               |
-| Comandos             | `npm run dev`, `openapi:export`, `prisma migrate dev`    | `pnpm start:dev`, `openapi:exportar`, `db:migrar`               |
-| Variable CORS        | `CORS_ORIGINS`                                           | `ORIGENES_WEB`                                                  |
-| Identificadores      | En inglés (CLAUDE.md raíz)                               | En español                                                      |
-| Alfabeto canónico    | Datos iniciales de letras en la API (ADR-0006)           | No hay contenidos; la tabla vive en `braille-core` del frontend |
-| Despliegue           | Por decidir                                              | Dockerfile + Railway                                            |
-
-## Problemas conocidos
-
-- En la copia local, `.env.example` aparece **borrado sin confirmar** (`git status`); está en el
-  último commit. Recuperarlo con `git restore .env.example` si no fue intencional.
+| Tema                 | Propuesta (docs del espacio de trabajo)                | Código actual                                                |
+| -------------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
+| Gestor de paquetes   | npm                                                    | pnpm (`npm` no se usa)                                       |
+| Prefijo de rutas     | `/api/v1`, recursos en inglés (`/students`)            | `/v1`, recursos en español (`/v1/salud`)                     |
+| Validación y OpenAPI | Esquemas Zod que generan OpenAPI                       | Zod solo para configuración; OpenAPI con decoradores Swagger |
+| Errores              | Problem Details con `code` (`LETTER_NOT_FOUND`)        | Problem Details sin `code`; campo extra `errores`            |
+| Base de datos        | Prisma + SQLite (dev y pruebas)                        | Prisma 7 + PostgreSQL 17 (Docker, puerto 5467)               |
+| Pruebas              | Integración con Supertest y SQLite                     | E2E con `app.inject` y Prisma simulado                       |
+| Lint                 | `lint`, `format`, `typecheck` (sin herramienta fijada) | oxlint + Prettier                                            |
+| Comandos             | `npm run dev`, `openapi:export`, `prisma migrate dev`  | `pnpm start:dev`, `openapi:exportar`, `db:migrar`            |
+| Variable CORS        | `CORS_ORIGINS`                                         | `ORIGENES_WEB`                                               |
+| Identificadores      | En inglés (CLAUDE.md raíz)                             | En español                                                   |
+| Despliegue           | Por decidir                                            | Dockerfile + Railway                                         |
