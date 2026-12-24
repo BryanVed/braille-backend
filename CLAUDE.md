@@ -17,12 +17,15 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   error los lee un lector de pantalla tal cual.
 - **Datos personales de estudiantes (Ley 1581 de 2012):** datos mínimos (sin documento de
   identidad), seudónimos en los reportes de investigación y consentimiento informado.
-- Requerimientos que tocan esta API (numeración de `docs/entregables/especificacion-requerimientos.md`,
-  estable entre versiones): RF-23 (registro de intentos), RF-25 (exportar CSV), RF-27 (cuentas de estudiantes),
-  RF-28 (consultar y exportar progreso), RF-29 (roles), RF-30 (acceso del estudiante con código),
-  RF-31 y RF-32 (grupos y asignación de módulos), RF-33 (panel del tutor), RF-38 (autoregistro del
-  estudiante), RF-39 (sesiones), RF-41 (módulos propios del tutor), RF-42 (metas por sesión) y
-  RF-43 (registro del tutor con aprobación). Los contenidos salen de RF-08 (series) y de la tabla
+- Requerimientos que tocan esta API (IDs de la versión 0.6 de
+  `docs/entregables/especificacion-requerimientos.md`; su Anexo A da las equivalencias con la 0.5.1):
+  RF-23 (registro de intentos), RF-25 (exportar CSV con seudónimos para la investigación), RF-27
+  (cuentas de estudiantes), RF-28 (exportar en CSV el progreso para el tutor), RF-29 (roles), RF-30
+  (acceso del estudiante con código), RF-31 (grupos), RF-32a y RF-32b (metodología y asignación de
+  módulos), RF-33 (panel del tutor), RF-35 (ajustes guardados en la cuenta), RF-38 (autoregistro, solo
+  adultos), RF-39a y RF-39b (sesiones), RF-41a a RF-41c (módulos propios del tutor), RF-42 (metas por
+  sesión), RF-43 (registro del tutor con aprobación), RF-45 (sesión guiada), RF-51 (consentimiento) y
+  RF-52 (eliminar o anonimizar una cuenta). Los contenidos salen de RF-08 (series) y de la tabla
   del alfabeto (ADR-0006). Ninguno está implementado todavía.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
@@ -146,17 +149,25 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 
 ## Seguridad y privacidad
 
-- Al construir `identidad` (ADR-0013): tutores y administradores con correo y contraseña (Argon2id);
-  el tutor se registra y queda pendiente hasta que un administrador lo apruebe. Estudiantes con
-  código corto de 6 dígitos que crea el tutor, el administrador o el propio estudiante sin grupo
-  (autoregistro, cuenta marcada como tal), con límite de intentos. Sesión en cookie `httpOnly` y
-  autorización por rol (estudiante, tutor y administrador). Sin CAPTCHA ni pruebas cognitivas
-  (WCAG 3.3.8).
+- Al construir `identidad` (ADR-0015):
+  - Sesión guiada (RF-45), camino principal: el tutor abre la práctica de un estudiante de sus grupos o
+    asignado a él, y el estudiante no usa credenciales. Probar que un tutor no pueda abrir la práctica
+    de un estudiante ajeno.
+  - Código de 6 dígitos (RF-30): lo genera el sistema cuando el tutor o el administrador crea la cuenta.
+    Se guarda solo como huella. Tras 3 intentos fallidos el acceso se bloquea 5 minutos (cifras por
+    ajustar en pruebas).
+  - Cuenta de un menor de 18 años: queda pendiente hasta que el administrador registre la autorización
+    del acudiente (RF-27, RF-51).
+  - Autoregistro (RF-38): solo para adultos. Si la edad declarada es menor de 18 años, no se crea la
+    cuenta. La cuenta queda marcada como `autoregistro`.
+  - Tutores y administradores: correo y contraseña (Argon2id). El tutor que se registra queda pendiente
+    hasta que un administrador lo apruebe.
+  - Sesión en cookie `httpOnly` y autorización por rol (estudiante, tutor y administrador). Sin CAPTCHA
+    ni pruebas cognitivas (WCAG 3.3.8).
 - Todo endpoint declara qué roles pueden usarlo. Solo son públicos la salud, el inicio de sesión, el
-  autoregistro de estudiante y el registro de tutor, estos dos con límite de frecuencia por origen.
+  autoregistro de adultos y el registro de tutor, con límite de frecuencia por origen.
   (Hoy no hay autenticación: el único endpoint es la salud.)
-- Las cuentas de autoregistro no entran en la exportación de la evaluación hasta tener
-  consentimiento registrado.
+- Las cuentas de autoregistro no entran en la exportación de la investigación (RF-25).
 - No registrar datos personales en los logs.
 - Secretos solo en `.env` (no versionado), Railway y GitHub; `.env.example` sin valores reales.
 
@@ -181,23 +192,3 @@ Fuente de verdad: `../../docs/metodologia/flujo-de-trabajo.md` (espacio de traba
 - Todo cambio entra por PR a `develop`, revisado por el otro integrante y con el CI en verde, y se
   integra con squash merge: el título del PR queda como commit.
 - No incluir enlaces de sesión en commits ni en PRs.
-
-## Diferencias con la propuesta del espacio de trabajo
-
-ADR-0004, ADR-0006 y ADR-0008 ya resolvieron el framework, la organización en módulos y el origen
-del alfabeto. Las diferencias que siguen no están resueltas: registrarlas aquí no cambia ni el
-código ni la propuesta. Resolverlas exige un ADR.
-
-| Tema                 | Propuesta (docs del espacio de trabajo)                | Código actual                                                |
-| -------------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
-| Gestor de paquetes   | npm                                                    | pnpm (`npm` no se usa)                                       |
-| Prefijo de rutas     | `/api/v1`, recursos en inglés (`/students`)            | `/v1`, recursos en español (`/v1/salud`)                     |
-| Validación y OpenAPI | Esquemas Zod que generan OpenAPI                       | Zod solo para configuración; OpenAPI con decoradores Swagger |
-| Errores              | Problem Details con `code` (`LETTER_NOT_FOUND`)        | Problem Details sin `code`; campo extra `errores`            |
-| Base de datos        | Prisma + SQLite (dev y pruebas)                        | Prisma 7 + PostgreSQL 17 (Docker, puerto 5467)               |
-| Pruebas              | Integración con Supertest y SQLite                     | E2E con `app.inject` y Prisma simulado                       |
-| Lint                 | `lint`, `format`, `typecheck` (sin herramienta fijada) | oxlint + Prettier                                            |
-| Comandos             | `npm run dev`, `openapi:export`, `prisma migrate dev`  | `pnpm start:dev`, `openapi:exportar`, `db:migrar`            |
-| Variable CORS        | `CORS_ORIGINS`                                         | `ORIGENES_WEB`                                               |
-| Identificadores      | En inglés (CLAUDE.md raíz)                             | En español                                                   |
-| Despliegue           | Por decidir                                            | Dockerfile + Railway                                         |
