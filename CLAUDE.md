@@ -34,8 +34,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 ## Etapa actual: versión de prueba
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de errores,
-  OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.1 y la carga inicial de datos.
-  Ningún módulo de dominio existe todavía.
+  OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de datos y el
+  módulo `identidad`, que por ahora solo tiene el servicio de sesiones de acceso, sin endpoints.
 - Los PR de esta etapa llevan la etiqueta **`prototipo`** en GitHub (también en `braille-frontend`);
   los de la versión final no la llevan. Las ramas siguen el flujo de la sección Git.
 
@@ -50,18 +50,20 @@ y entradas de la API) · OpenAPI con `@nestjs/swagger` · Vitest 4 · oxlint · 
 ```text
 src/
 ├── main.ts                 Arranque: carga .env, crea la app Fastify y escucha en 0.0.0.0
-├── app.module.ts           Importa ConfiguracionModule, PrismaModule y SaludModule
+├── app.module.ts           Importa ConfiguracionModule, PrismaModule, SaludModule e IdentidadModule
+├── arquitectura.spec.ts    Prueba del orden entre módulos y de sus tablas (ADR-0022)
 ├── configurar-app.ts       Prefijo /v1, filtro de errores, validación, CORS y Swagger (main, e2e y export)
 ├── exportar-openapi.ts     Escribe openapi.json sin conectarse a la base
 ├── cargar-datos.ts         Comando de la carga inicial (`pnpm db:cargar`)
 ├── carga-inicial/          Catálogo (roles, metodología, módulos y signos), su carga y sus pruebas
 ├── version.ts              VERSION_API (subirla junto con package.json)
 ├── config/                 configuracion.ts (Zod), módulo global y su prueba (configuracion.spec.ts)
-├── comun/                  FiltroProblemDetails, ValidacionPipe (entradas) y AdaptadorFastify
+├── comun/                  FiltroProblemDetails, ValidacionPipe (entradas), AdaptadorFastify y roles
+├── identidad/              SesionesService: sesiones de acceso (ADR-0021)
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
-prisma/                     schema.prisma (modelo v2.1: 23 tablas) y migraciones
+prisma/                     schema.prisma (modelo v2.2: 24 tablas) y migraciones
 test/*.e2e-spec.ts          E2E con app.inject de Fastify y PrismaService simulado
 test/soporte/               App de las e2e y revisión de entradas sin esquema
 test/bd/                    Reglas del modelo contra un PostgreSQL real (`*.bd-spec.ts`)
@@ -104,9 +106,12 @@ por coma; por defecto `http://localhost:5173`), `PORT` (por defecto 3000) y `NOD
 
 ## Arquitectura (no romper)
 
-- **Monolito modular:** un módulo NestJS por dominio. Previstos (aún no existen): `identidad`,
-  `grupos`, `contenidos`, `progreso` y `reportes`. Cada módulo expone un servicio público; ninguno importa
-  repositorios, tablas ni servicios internos de otro.
+- **Monolito modular (ADR-0022):** un módulo NestJS por dominio, en un solo sentido:
+  `identidad ← contenidos ← grupos ← progreso ← reportes`. Cada uno usa solo los que están a su izquierda.
+  Hoy solo existe `identidad`.
+- De otro módulo se importan únicamente `<modulo>.module.ts` y `<modulo>.service.ts`, su servicio público.
+  No se usan sus tablas ni `forwardRef`. `src/arquitectura.spec.ts` lo comprueba: una tabla o una carpeta
+  nueva exige declarar allí su lugar.
 - Controladores delgados; la lógica va en los servicios.
 - La base de datos se usa solo a través de `PrismaService` (`src/prisma/`).
 - La configuración se lee solo desde `src/config/configuracion.ts`, validada con Zod; no leer
@@ -152,8 +157,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 
 ## Base de datos y migraciones
 
-- Esquema en `prisma/schema.prisma`: 23 tablas y 21 enumeraciones. El diseño está en
-  `../../docs/arquitectura/` (modelo relacional v2.1 y reglas del negocio); si cambia uno, cambia el otro.
+- Esquema en `prisma/schema.prisma`: 24 tablas y 22 enumeraciones. El diseño está en
+  `../../docs/arquitectura/` (modelo relacional v2.2 y reglas del negocio); si cambia uno, cambia el otro.
 - **Los `CHECK` y los índices únicos parciales no están en `schema.prisma`**: van en SQL dentro de la
   migración, porque Prisma no los expresa sin funciones en prueba. Para agregar uno:
   `pnpm db:migrar --name <cambio> --create-only`, escribirlo a mano y probarlo en `test/bd/`.
@@ -170,11 +175,13 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 
 ## Pruebas
 
-- Unitarias junto al código (`*.spec.ts`): la configuración y el catálogo de la carga inicial.
+- Unitarias junto al código (`*.spec.ts`): la configuración, el catálogo de la carga inicial y el
+  orden entre módulos.
 - E2E en `test/`: la app completa con `app.inject` de Fastify y `PrismaService` reemplazado por un
   doble (no se usa Supertest ni una base real).
 - Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un
-  PostgreSQL local, en `braille_pruebas`. Cada caso se revierte; solo guardan filas las de concurrencia.
+  PostgreSQL local, en `braille_pruebas`. Cada caso se revierte; solo guardan filas las de concurrencia, cuyo
+  orden fijan los bloqueos y no una espera fija (`sesiones.bd-spec.ts`).
 - Nombres de las pruebas en español, describiendo el comportamiento.
 
 ## Convenciones de código
@@ -187,6 +194,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 
 ## Seguridad y privacidad
 
+- `SesionesService.abrir` no comprueba la credencial ni bloquea la cuenta. No llamarla desde un endpoint
+  hasta construir la entrada (ADR-0021, sección 6).
 - Al construir `identidad` (ADR-0015):
   - Sesión guiada (RF-45), camino principal: el tutor abre la práctica de un estudiante de sus grupos o
     asignado a él, y el estudiante no usa credenciales. Probar que un tutor no pueda abrir la práctica
