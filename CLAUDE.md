@@ -17,15 +17,16 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   error los lee un lector de pantalla tal cual.
 - **Datos personales de estudiantes (Ley 1581 de 2012):** datos mínimos (sin documento de
   identidad), seudónimos en los reportes de investigación y consentimiento informado.
-- Requerimientos que tocan esta API (IDs de la versión 0.6 de
+- Requerimientos que tocan esta API (IDs de la versión 0.6.2 de
   `docs/entregables/especificacion-requerimientos.md`; su Anexo A da las equivalencias con la 0.5.1):
   RF-23 (registro de intentos), RF-25 (exportar CSV con seudónimos para la investigación), RF-27
   (cuentas de estudiantes), RF-28 (exportar en CSV el progreso para el tutor), RF-29 (roles), RF-30
   (acceso del estudiante con código), RF-31 (grupos), RF-32a y RF-32b (metodología y asignación de
   módulos), RF-33 (panel del tutor), RF-35 (ajustes guardados en la cuenta), RF-38 (autoregistro, solo
   adultos), RF-39a y RF-39b (sesiones), RF-41a a RF-41c (módulos propios del tutor), RF-42 (metas por
-  sesión), RF-43 (registro del tutor con aprobación), RF-45 (sesión guiada), RF-51 (consentimiento) y
-  RF-52 (eliminar o anonimizar una cuenta). Los contenidos salen de RF-08 (series) y de la tabla
+  sesión), RF-43 (registro del tutor con aprobación), RF-45 (sesión guiada), RF-51 (consentimiento),
+  RF-52 (eliminar o anonimizar una cuenta) y RF-56 (acceso del tutor y del administrador, recuperación
+  y creación directa de tutores). Los contenidos salen de RF-08 (series) y de la tabla
   del alfabeto (ADR-0006). Ninguno está implementado todavía.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
@@ -189,6 +190,6 @@ Fuente de verdad: `../../docs/metodologia/flujo-de-trabajo.md` (espacio de traba
   `ci/` o `fix/`. `release/X.Y.Z` y `hotfix/X.Y.Z` se integran en `main` y en `develop`.
 - _Conventional Commits_ en español: `tipo(alcance): descripción en minúscula (RF-xx)`. Los tipos y
   alcances válidos están en `.github/workflows/pr-title.yml`.
-- Todo cambio entra por PR a `develop`, revisado por el otro integrante y con el CI en verde, y se
-  integra con squash merge: el título del PR queda como commit.
+- Todo cambio entra por PR a `develop` con el CI en verde y se integra con squash merge: el título
+  del PR queda como commit. La aprobación del otro integrante es opcional.
 - No incluir enlaces de sesión en commits ni en PRs.

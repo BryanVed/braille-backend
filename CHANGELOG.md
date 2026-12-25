@@ -12,6 +12,7 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 ### Cambiado
 
 - Los alcances válidos en el título del PR (`.github/workflows/pr-title.yml`) son los de `docs/metodologia/flujo-de-trabajo.md`, iguales en los dos repos: `dispositivo`, `lectura`, `escritura`, `narracion`, `progreso`, `usuarios`, `dominio`, `api`, `ui`, `ci` y `deps`. Se quitan `identidad`, `contenidos`, `reportes`, `salud` y `prisma`.
+- `CLAUDE.md`: alineado con la especificación 0.6.2 y los ADR aceptados: el acceso y registro del ADR-0015, los RF que tocan la API (incluido RF-56) y sin las diferencias que ya resolvieron los ADR. La aprobación del otro integrante en los PR pasa a ser opcional.
 - `CLAUDE.md`: las ramas siguen Git Flow desde `develop` (`feature/RF-xx-…`) en lugar de ramas `prototipo/` desde `main`. La etiqueta `prototipo` se mantiene.
 
 ### Corregido
