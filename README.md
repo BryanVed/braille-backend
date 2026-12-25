@@ -17,7 +17,7 @@ navegador. Esta API recibe el progreso ya registrado, por eso el frontend sigue 
 | Validación    | Zod (configuración; en los módulos, validación por Standard Schema de NestJS)   |
 | Contrato      | OpenAPI generado desde el código: `/docs` (interfaz) y `openapi.json` (archivo) |
 | Errores       | RFC 9457 _Problem Details_, con mensajes en español claro                       |
-| Pruebas       | Vitest (unitarias y e2e sobre Fastify)                                          |
+| Pruebas       | Vitest (unitarias, e2e sobre Fastify y reglas de PostgreSQL)                    |
 | Calidad       | oxlint, Prettier, TypeScript estricto                                           |
 | Despliegue    | Docker + Railway                                                                |
 
@@ -34,8 +34,8 @@ braille-backend/
 │  ├─ comun/                  Filtro de errores Problem Details
 │  ├─ salud/                  GET /v1/salud
 │  └─ exportar-openapi.ts     Genera openapi.json
-├─ prisma/schema.prisma       Modelo de datos (borrador: Usuario, Intento)
-├─ test/                      Pruebas e2e
+├─ prisma/                    Modelo relacional v2.1: schema.prisma y migraciones
+├─ test/                      Pruebas e2e y, en `bd/`, reglas de la base de datos
 ├─ openapi.json               Contrato que consume el frontend
 ├─ Dockerfile, docker-compose.yml
 └─ .github/workflows/ci.yml
@@ -47,8 +47,7 @@ braille-backend/
 2. Copiar `.env.example` como `.env`.
 3. `pnpm install` (también genera el cliente de Prisma).
 4. `docker compose up -d db` levanta PostgreSQL.
-5. `pnpm db:migrar --name inicial` crea la primera migración a partir de `prisma/schema.prisma`.
-   Suban la carpeta `prisma/migrations` al repositorio.
+5. `pnpm db:desplegar` aplica las migraciones de `prisma/migrations`.
 6. `pnpm start:dev` y abrir http://localhost:3000/v1/salud y http://localhost:3000/docs.
 
 ## Comandos
@@ -57,6 +56,7 @@ braille-backend/
 | -------------------------------- | ----------------------------------------------------------------- |
 | `pnpm start:dev`                 | API con recarga automática                                        |
 | `pnpm test` / `pnpm test:e2e`    | Pruebas unitarias / de extremo a extremo (sin base de datos real) |
+| `pnpm test:bd`                   | Reglas de PostgreSQL, sobre la base local `braille_pruebas`       |
 | `pnpm lint` / `pnpm typecheck`   | oxlint / TypeScript                                               |
 | `pnpm db:migrar --name <nombre>` | Crea y aplica una migración en desarrollo                         |
 | `pnpm db:desplegar`              | Aplica migraciones pendientes (CI y producción)                   |
@@ -95,7 +95,7 @@ braille-backend/
 
 ## Próximos pasos
 
-- [ ] Primera migración (`pnpm db:migrar --name inicial`).
+- [x] Migración del modelo relacional v2.1.
 - [ ] Módulo `identidad`: registro, inicio de sesión accesible y roles (RF-18).
 - [ ] Módulo `progreso`: `POST /v1/intentos` idempotente y metas (RF-14, RF-15).
 - [ ] Módulo `contenidos` (RF-13) y `reportes` (RF-16, RF-20).

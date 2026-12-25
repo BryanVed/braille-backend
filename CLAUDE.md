@@ -34,8 +34,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 ## Etapa actual: versión de prueba
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de errores,
-  OpenAPI y un endpoint de salud. Ningún módulo de dominio existe todavía; el esquema de
-  `prisma/schema.prisma` es un borrador.
+  OpenAPI, un endpoint de salud y las tablas del modelo relacional v2.1. Ningún módulo de dominio
+  existe todavía.
 - Los PR de esta etapa llevan la etiqueta **`prototipo`** en GitHub (también en `braille-frontend`);
   los de la versión final no la llevan. Las ramas siguen el flujo de la sección Git.
 
@@ -59,8 +59,9 @@ src/
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
-prisma/                     schema.prisma (Usuario, Intento) y migración 20260928161217_inicial
+prisma/                     schema.prisma (modelo v2.1: 23 tablas) y migraciones
 test/api.e2e-spec.ts        E2E con app.inject de Fastify y PrismaService simulado
+test/bd/                    Reglas del modelo contra un PostgreSQL real (`*.bd-spec.ts`)
 openapi.json                Contrato publicado (verificado en CI)
 docker-compose.yml          db (PostgreSQL) y, con el perfil `completo`, la API
 Dockerfile                  Imagen de producción: migrate deploy y luego node dist/main.js
@@ -78,6 +79,7 @@ Dockerfile                  Imagen de producción: migrate deploy y luego node d
 | `pnpm test` / `pnpm test:watch`                | Unitarias (`src/**/*.spec.ts`)                                    |
 | `pnpm test:cov`                                | Unitarias con cobertura (sin umbral configurado)                  |
 | `pnpm test:e2e`                                | E2E sobre Fastify (`test/**/*.e2e-spec.ts`), sin BD real          |
+| `pnpm test:bd`                                 | Reglas de PostgreSQL, sobre la base local `braille_pruebas`       |
 | `pnpm lint` / `pnpm typecheck`                 | oxlint (`src/` y `test/`) / TypeScript                            |
 | `pnpm format` / `pnpm format:check`            | Prettier                                                          |
 | `pnpm db:migrar --name <nombre>`               | Crea y aplica una migración en desarrollo                         |
@@ -85,8 +87,9 @@ Dockerfile                  Imagen de producción: migrate deploy y luego node d
 | `pnpm openapi:exportar`                        | Compila y regenera `openapi.json`                                 |
 
 El CI (`.github/workflows/ci.yml`) corre, en este orden: `format:check`, `lint`, `typecheck`,
-`test`, `test:e2e`, `db:desplegar` sobre un PostgreSQL vacío y `openapi:exportar` + `git diff`
-de `openapi.json`. Antes de dar un cambio por terminado, correr al menos los cinco primeros.
+`test`, `test:e2e`, `test:bd`, `db:desplegar` sobre un PostgreSQL vacío y `openapi:exportar` +
+`git diff` de `openapi.json`. Antes de dar un cambio por terminado, correr al menos los cinco primeros,
+y `test:bd` si cambia el esquema.
 
 ## Variables de entorno
 
@@ -125,8 +128,13 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 
 ## Base de datos y migraciones
 
-- Esquema en `prisma/schema.prisma` (borrador: `Usuario` con `Rol`, e `Intento` con máscaras de 6
-  bits, `ResultadoIntento` y `ModoIntento`). Una migración: `20260928161217_inicial`.
+- Esquema en `prisma/schema.prisma`: 23 tablas y 21 enumeraciones. El diseño está en
+  `../../docs/arquitectura/` (modelo relacional v2.1 y reglas del negocio); si cambia uno, cambia el otro.
+- **Los `CHECK` y los índices únicos parciales no están en `schema.prisma`**: van en SQL dentro de la
+  migración, porque Prisma no los expresa sin funciones en prueba. Para agregar uno:
+  `pnpm db:migrar --name <cambio> --create-only`, escribirlo a mano y probarlo en `test/bd/`.
+- Las enumeraciones van en mayúscula en el código y en minúscula en la base (`@map`).
+- La migración `modelo_v21` se detiene si el borrador anterior tenía datos: no los borra.
 - Todo cambio de esquema se hace con `pnpm db:migrar --name <cambio>` y se versiona la carpeta
   `prisma/migrations/`. Nunca editar una migración ya subida: se crea una nueva.
 - El cliente se genera en `src/generated/prisma` (no versionado). Si faltan sus tipos:
@@ -138,6 +146,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - Unitarias junto al código (`*.spec.ts`); hoy solo `configuracion.spec.ts`.
 - E2E en `test/`: la app completa con `app.inject` de Fastify y `PrismaService` reemplazado por un
   doble (no se usa Supertest ni una base real).
+- Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un
+  PostgreSQL local, en `braille_pruebas`. Cada caso se revierte; solo guardan filas las de concurrencia.
 - Nombres de las pruebas en español, describiendo el comportamiento.
 
 ## Convenciones de código

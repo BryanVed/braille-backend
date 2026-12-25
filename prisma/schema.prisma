@@ -1,6 +1,11 @@
-// BORRADOR INICIAL del modelo de datos. Refleja RF-14 (registro de intentos) y RF-18 (roles) del
-// informe de requerimientos; se ajusta cuando se implementen los módulos identidad y progreso.
-// Primera migración: `pnpm db:migrar --name inicial` con la base de docker compose levantada.
+// Modelo relacional v2.1: 23 tablas y 21 enumeraciones. El diseño, con el motivo de cada atributo, está
+// en docs/arquitectura/ del espacio de trabajo ("Modelo relacional del aplicativo…").
+//
+// Las restricciones CHECK y los índices únicos parciales NO están en este archivo, porque Prisma no los
+// expresa sin funciones en prueba: están en SQL en la migración `modelo_v21`. Las comprueba
+// `pnpm test:bd`. Para agregar una, crea la migración con `--create-only` y escríbela a mano.
+//
+// Las tablas se llaman como en el modelo ("Usuario") y las columnas van en snake_case.
 
 generator client {
   provider            = "prisma-client"
@@ -13,52 +18,522 @@ datasource db {
   provider = "postgresql"
 }
 
-enum Rol {
-  ESTUDIANTE
-  DOCENTE
-  ADMINISTRADOR
+enum EstadoCuenta {
+  PREREGISTRO_MENOR       @map("preregistro_menor")
+  PENDIENTE_APROBACION    @map("pendiente_aprobacion")
+  ACTIVA                  @map("activa")
+  ELIMINADA_O_ANONIMIZADA @map("eliminada_o_anonimizada")
 }
 
-model Usuario {
-  id       String    @id @default(uuid()) @db.Uuid
-  nombre   String
-  correo   String    @unique
-  rol      Rol       @default(ESTUDIANTE)
-  creadoEn DateTime  @default(now()) @map("creado_en")
-  intentos Intento[]
-
-  @@map("usuarios")
+enum EstadoSolicitudRol {
+  PENDIENTE @map("pendiente")
+  APROBADA  @map("aprobada")
+  RECHAZADA @map("rechazada")
 }
 
-enum ModoIntento {
-  FISICO
-  VIRTUAL
+enum PropositoToken {
+  RECUPERAR_CONTRASENA @map("recuperar_contrasena")
+  RECUPERAR_CODIGO     @map("recuperar_codigo")
+}
+
+enum ModoNarracion {
+  LECTOR_PANTALLA @map("lector_pantalla")
+  VOZ_SITIO       @map("voz_sitio")
+}
+
+enum ModoEscritura {
+  FORMACION  @map("formacion")
+  SIMULTANEO @map("simultaneo")
+}
+
+enum Orientacion {
+  PIZARRA @map("pizarra")
+  DIRECTA @map("directa")
+}
+
+enum TipoAutorizacion {
+  TERMINOS_USO                 @map("terminos_uso")
+  TRATAMIENTO_DATOS            @map("tratamiento_datos")
+  DATOS_SENSIBLES              @map("datos_sensibles")
+  CONSENTIMIENTO_INVESTIGACION @map("consentimiento_investigacion")
+  ASENTIMIENTO_MENOR           @map("asentimiento_menor")
+}
+
+enum Otorgante {
+  TITULAR   @map("titular")
+  ACUDIENTE @map("acudiente")
+}
+
+enum MotivoCierre {
+  RETIRO    @map("retiro")
+  REEMPLAZO @map("reemplazo")
+}
+
+enum EstadoSupresion {
+  PENDIENTE  @map("pendiente")
+  COMPLETADA @map("completada")
+}
+
+enum AccionSupresion {
+  ELIMINACION   @map("eliminacion")
+  ANONIMIZACION @map("anonimizacion")
+}
+
+enum TipoModulo {
+  CAJETIN        @map("cajetin")
+  NUCLEO         @map("nucleo")
+  COMPLEMENTARIO @map("complementario")
+  PROPIO         @map("propio")
+}
+
+enum TipoSimbolo {
+  PUNTO                @map("punto")
+  LETRA_NUCLEO         @map("letra_nucleo")
+  SIGNO_COMPLEMENTARIO @map("signo_complementario")
+}
+
+enum EstadoHabilitacion {
+  VIGENTE   @map("vigente")
+  CONSUMIDA @map("consumida")
+  CANCELADA @map("cancelada")
+  VENCIDA   @map("vencida")
+}
+
+enum TipoSesion {
+  GUIADA   @map("guiada")
+  AUTONOMA @map("autonoma")
+}
+
+enum FinalidadSesion {
+  ORDINARIA     @map("ordinaria")
+  INVESTIGACION @map("investigacion")
+  PRUEBA        @map("prueba")
+}
+
+enum Fase {
+  LECTURA   @map("lectura")
+  ESCRITURA @map("escritura")
+}
+
+enum EstadoProgreso {
+  EN_CURSO @map("en_curso")
+  APROBADO @map("aprobado")
+}
+
+enum TipoActividad {
+  IDENTIFICACION_PUNTO @map("identificacion_punto")
+  DICTADO_PUNTO        @map("dictado_punto")
+  RECONOCIMIENTO_SIGNO @map("reconocimiento_signo")
+  ESCRITURA_SIGNO      @map("escritura_signo")
 }
 
 enum ResultadoIntento {
-  ACIERTO
-  ESPEJO
-  FALTANTE
-  SOBRANTE
-  MIXTO
+  ACIERTO  @map("acierto")
+  ERROR    @map("error")
+  ESPEJO   @map("espejo")
+  FALTANTE @map("faltante")
+  SOBRANTE @map("sobrante")
+  MIXTO    @map("mixto")
 }
 
-/// Un intento de escritura o lectura. El `id` lo genera el cliente (UUID) para que la
-/// sincronización sin conexión sea idempotente: reenviar el mismo intento no lo duplica.
-model Intento {
-  id          String           @id @db.Uuid
-  usuarioId   String           @map("usuario_id") @db.Uuid
-  usuario     Usuario          @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  ejercicio   String
-  /// Máscara de 6 bits esperada y recibida (bit i − 1 = punto i), igual que el protocolo.
-  esperada    Int
-  recibida    Int
-  resultado   ResultadoIntento
-  duracionMs  Int              @map("duracion_ms")
-  modo        ModoIntento
-  realizadoEn DateTime         @map("realizado_en")
-  recibidoEn  DateTime         @default(now()) @map("recibido_en")
+enum OrigenEntrada {
+  BOTONES @map("botones")
+  TECLADO @map("teclado")
+}
 
-  @@index([usuarioId, realizadoEn])
-  @@map("intentos")
+/// Cada persona con cuenta. Una cuenta suprimida conserva la fila sin datos personales (RF-52).
+model Usuario {
+  id                         String                              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombreOSeudonimo           String                              @map("nombre_o_seudonimo") @db.VarChar(100)
+  seudonimoInvestigacion     String?                             @unique @map("seudonimo_investigacion") @db.VarChar(30)
+  correo                     String?                             @unique @db.VarChar(254)
+  contrasenaHash             String?                             @map("contrasena_hash") @db.VarChar(255)
+  codigoAccesoHash           String?                             @map("codigo_acceso_hash") @db.VarChar(255)
+  intentosFallidosCodigo     Int                                 @default(0) @map("intentos_fallidos_codigo") @db.SmallInt
+  bloqueadoHasta             DateTime?                           @map("bloqueado_hasta") @db.Timestamptz(6)
+  esMenorEdad                Boolean                             @map("es_menor_edad")
+  edadDeclarada              Int?                                @map("edad_declarada") @db.SmallInt
+  esAutoregistro             Boolean                             @default(false) @map("es_autoregistro")
+  esCuentaPrueba             Boolean                             @default(false) @map("es_cuenta_prueba")
+  estadoCuenta               EstadoCuenta                        @map("estado_cuenta")
+  creadoPorId                String?                             @map("creado_por") @db.Uuid
+  fechaRegistro              DateTime                            @map("fecha_registro") @db.Timestamptz(6)
+  creadoPor                  Usuario?                            @relation("Usuario_creado_por", fields: [creadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cuentasCreadas             Usuario[]                           @relation("Usuario_creado_por")
+  roles                      UsuarioRol[]                        @relation("UsuarioRol_usuario_id")
+  rolesAsignados             UsuarioRol[]                        @relation("UsuarioRol_asignado_por")
+  solicitudesRol             SolicitudRol[]                      @relation("SolicitudRol_usuario_id")
+  solicitudesRolRevisadas    SolicitudRol[]                      @relation("SolicitudRol_revisado_por")
+  tokensRecuperacion         TokenRecuperacion[]
+  preferencia                PreferenciaEstudiante?
+  autorizaciones             RegistroAutorizacion[]              @relation("RegistroAutorizacion_usuario_id")
+  autorizacionesRegistradas  RegistroAutorizacion[]              @relation("RegistroAutorizacion_registrado_por")
+  participacion              ParticipacionInvestigacion?         @relation("ParticipacionInvestigacion_usuario_id")
+  participacionesRegistradas ParticipacionInvestigacion[]        @relation("ParticipacionInvestigacion_registrado_por")
+  solicitudesSupresion       SolicitudSupresion[]                @relation("SolicitudSupresion_usuario_id")
+  supresionesEjecutadas      SolicitudSupresion[]                @relation("SolicitudSupresion_ejecutado_por")
+  gruposComoTutor            Grupo[]
+  membresias                 MiembroGrupo[]
+  modulosAsignados           AsignacionModulo[]                  @relation("AsignacionModulo_usuario_id")
+  asignacionesHechas         AsignacionModulo[]                  @relation("AsignacionModulo_asignado_por")
+  vinculosComoTutor          VinculoTutorEstudiante[]            @relation("VinculoTutorEstudiante_tutor_id")
+  vinculosComoEstudiante     VinculoTutorEstudiante[]            @relation("VinculoTutorEstudiante_estudiante_id")
+  modulosPropios             Modulo[]
+  habilitaciones             HabilitacionInvestigacionAutonoma[] @relation("HabilitacionInvestigacionAutonoma_estudiante_id")
+  habilitacionesCreadas      HabilitacionInvestigacionAutonoma[] @relation("HabilitacionInvestigacionAutonoma_habilitada_por")
+  sesiones                   SesionPractica[]                    @relation("SesionPractica_estudiante_id")
+  sesionesAbiertas           SesionPractica[]                    @relation("SesionPractica_abierta_por")
+  sesionesAcompanadas        SesionPractica[]                    @relation("SesionPractica_tutor_acompanante_id")
+  progresoModulos            ProgresoModulo[]
+  progresoSignos             ProgresoSignoModulo[]
+  intentos                   Intento[]
+}
+
+/// Catálogo cerrado: estudiante, tutor y administrador (RF-29).
+model Rol {
+  id          Int            @id @db.SmallInt
+  nombre      String         @unique @db.VarChar(20)
+  usuarios    UsuarioRol[]
+  solicitudes SolicitudRol[]
+}
+
+/// Una persona puede tener más de un rol.
+model UsuarioRol {
+  usuarioId       String   @map("usuario_id") @db.Uuid
+  rolId           Int      @map("rol_id") @db.SmallInt
+  fechaAsignacion DateTime @map("fecha_asignacion") @db.Timestamptz(6)
+  asignadoPorId   String?  @map("asignado_por") @db.Uuid
+  usuario         Usuario  @relation("UsuarioRol_usuario_id", fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rol             Rol      @relation(fields: [rolId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  asignadoPor     Usuario? @relation("UsuarioRol_asignado_por", fields: [asignadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([usuarioId, rolId])
+}
+
+/// Tutor que se inscribe y espera aprobación (RF-43).
+model SolicitudRol {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuarioId      String             @map("usuario_id") @db.Uuid
+  rolId          Int                @map("rol_id") @db.SmallInt
+  estado         EstadoSolicitudRol
+  revisadoPorId  String?            @map("revisado_por") @db.Uuid
+  fechaSolicitud DateTime           @map("fecha_solicitud") @db.Timestamptz(6)
+  fechaRevision  DateTime?          @map("fecha_revision") @db.Timestamptz(6)
+  usuario        Usuario            @relation("SolicitudRol_usuario_id", fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rol            Rol                @relation(fields: [rolId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  revisadoPor    Usuario?           @relation("SolicitudRol_revisado_por", fields: [revisadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// Enlace de un solo uso para recuperar la contraseña (RF-56) o el código (RF-38).
+model TokenRecuperacion {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuarioId String         @map("usuario_id") @db.Uuid
+  proposito PropositoToken
+  tokenHash String         @unique @map("token_hash") @db.VarChar(255)
+  expiraEn  DateTime       @map("expira_en") @db.Timestamptz(6)
+  usadoEn   DateTime?      @map("usado_en") @db.Timestamptz(6)
+  creadoEn  DateTime       @map("creado_en") @db.Timestamptz(6)
+  usuario   Usuario        @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// Ajustes de práctica. Los de baja visión son datos sensibles (RF-35, RNF-05).
+model PreferenciaEstudiante {
+  usuarioId          String         @id @map("usuario_id") @db.Uuid
+  modoNarracion      ModoNarracion? @map("modo_narracion")
+  modoEscritura      ModoEscritura  @default(FORMACION) @map("modo_escritura")
+  orientacionBotones Orientacion    @default(PIZARRA) @map("orientacion_botones")
+  tiempoCierreS      Int            @default(3) @map("tiempo_cierre_s") @db.SmallInt
+  anunciarPunto      Boolean        @default(true) @map("anunciar_punto")
+  altoContraste      Boolean        @default(false) @map("alto_contraste")
+  escalaTexto        Int            @default(100) @map("escala_texto") @db.SmallInt
+  celdaAmpliable     Boolean        @default(false) @map("celda_ampliable")
+  mostrarLetraTinta  Boolean        @default(false) @map("mostrar_letra_tinta")
+  grupoPrincipalId   String?        @map("grupo_principal_id") @db.Uuid
+  actualizadoEn      DateTime       @map("actualizado_en") @db.Timestamptz(6)
+  usuario            Usuario        @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  grupoPrincipal     Grupo?         @relation(fields: [grupoPrincipalId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// Cada acto de autorización, por separado. Un retiro no borra la fila (RF-27, RF-51).
+model RegistroAutorizacion {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuarioId         String           @map("usuario_id") @db.Uuid
+  tipo              TipoAutorizacion
+  otorgadoPor       Otorgante        @map("otorgado_por")
+  versionFormato    String           @map("version_formato") @db.VarChar(20)
+  fechaOtorgamiento DateTime         @map("fecha_otorgamiento") @db.Timestamptz(6)
+  vigenteHasta      DateTime?        @map("vigente_hasta") @db.Date
+  fechaRetiro       DateTime?        @map("fecha_retiro") @db.Timestamptz(6)
+  motivoCierre      MotivoCierre?    @map("motivo_cierre")
+  registradoPorId   String?          @map("registrado_por") @db.Uuid
+  observaciones     String?
+  usuario           Usuario          @relation("RegistroAutorizacion_usuario_id", fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  registradoPor     Usuario?         @relation("RegistroAutorizacion_registrado_por", fields: [registradoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// Inclusión en la muestra del estudio y retiro (RF-51).
+model ParticipacionInvestigacion {
+  usuarioId          String    @id @map("usuario_id") @db.Uuid
+  incluidoMuestra    Boolean   @map("incluido_muestra")
+  fechaInclusion     DateTime? @map("fecha_inclusion") @db.Timestamptz(6)
+  fechaRetiroMuestra DateTime? @map("fecha_retiro_muestra") @db.Timestamptz(6)
+  registradoPorId    String    @map("registrado_por") @db.Uuid
+  usuario            Usuario   @relation("ParticipacionInvestigacion_usuario_id", fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  registradoPor      Usuario   @relation("ParticipacionInvestigacion_registrado_por", fields: [registradoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// Solicitud de eliminar o anonimizar una cuenta (RF-52).
+model SolicitudSupresion {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usuarioId      String           @map("usuario_id") @db.Uuid
+  solicitante    Otorgante
+  fechaSolicitud DateTime         @map("fecha_solicitud") @db.Timestamptz(6)
+  fechaLimite    DateTime         @map("fecha_limite") @db.Date
+  estado         EstadoSupresion
+  accionAplicada AccionSupresion? @map("accion_aplicada")
+  ejecutadoPorId String?          @map("ejecutado_por") @db.Uuid
+  fechaEjecucion DateTime?        @map("fecha_ejecucion") @db.Timestamptz(6)
+  usuario        Usuario          @relation("SolicitudSupresion_usuario_id", fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ejecutadoPor   Usuario?         @relation("SolicitudSupresion_ejecutado_por", fields: [ejecutadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// Grupo de estudiantes de un tutor (RF-31).
+model Grupo {
+  id                        String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre                    String                  @db.VarChar(100)
+  tutorId                   String                  @map("tutor_id") @db.Uuid
+  metodologiaId             String                  @map("metodologia_id") @db.Uuid
+  fechaCreacion             DateTime                @map("fecha_creacion") @db.Timestamptz(6)
+  tutor                     Usuario                 @relation(fields: [tutorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  metodologia               Metodologia             @relation(fields: [metodologiaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  preferenciasComoPrincipal PreferenciaEstudiante[]
+  miembros                  MiembroGrupo[]
+  asignaciones              AsignacionModulo[]
+  sesiones                  SesionPractica[]
+}
+
+/// Al quitar a un estudiante, `activo` pasa a falso y no se pierde su historial (RF-31).
+model MiembroGrupo {
+  grupoId      String   @map("grupo_id") @db.Uuid
+  usuarioId    String   @map("usuario_id") @db.Uuid
+  fechaIngreso DateTime @map("fecha_ingreso") @db.Timestamptz(6)
+  activo       Boolean  @default(true)
+  grupo        Grupo    @relation(fields: [grupoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuario      Usuario  @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([grupoId, usuarioId])
+}
+
+/// Módulo asignado a un grupo o a un estudiante, nunca a los dos (RF-32b).
+model AsignacionModulo {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  moduloId        String   @map("modulo_id") @db.Uuid
+  grupoId         String?  @map("grupo_id") @db.Uuid
+  usuarioId       String?  @map("usuario_id") @db.Uuid
+  asignadoPorId   String   @map("asignado_por") @db.Uuid
+  orden           Int      @db.SmallInt
+  fechaAsignacion DateTime @map("fecha_asignacion") @db.Timestamptz(6)
+  modulo          Modulo   @relation(fields: [moduloId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  grupo           Grupo?   @relation(fields: [grupoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuario         Usuario? @relation("AsignacionModulo_usuario_id", fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  asignadoPor     Usuario  @relation("AsignacionModulo_asignado_por", fields: [asignadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([grupoId, moduloId], map: "uq_asignacion_grupo_modulo")
+  @@unique([usuarioId, moduloId], map: "uq_asignacion_usuario_modulo")
+}
+
+/// Estudiante asignado directamente a un tutor, sin grupo (RF-45).
+model VinculoTutorEstudiante {
+  tutorId         String   @map("tutor_id") @db.Uuid
+  estudianteId    String   @map("estudiante_id") @db.Uuid
+  fechaAsignacion DateTime @map("fecha_asignacion") @db.Timestamptz(6)
+  activo          Boolean  @default(true)
+  tutor           Usuario  @relation("VinculoTutorEstudiante_tutor_id", fields: [tutorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  estudiante      Usuario  @relation("VinculoTutorEstudiante_estudiante_id", fields: [estudianteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([tutorId, estudianteId])
+}
+
+/// Secuencia de módulos. Hoy solo existe la de series (RF-32a).
+model Metodologia {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nombre           String           @unique @db.VarChar(100)
+  fuente           String           @db.VarChar(255)
+  descripcion      String?
+  esPredeterminada Boolean          @map("es_predeterminada")
+  grupos           Grupo[]
+  modulos          Modulo[]
+  sesiones         SesionPractica[]
+}
+
+/// Módulos 0 a 4 y módulos propios del tutor (RF-08, RF-41a, RF-44, RF-55).
+model Modulo {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  metodologiaId  String?            @map("metodologia_id") @db.Uuid
+  codigo         String?            @unique @db.VarChar(10)
+  nombre         String             @db.VarChar(100)
+  descripcion    String?
+  orden          Int                @db.SmallInt
+  tipoModulo     TipoModulo         @map("tipo_modulo")
+  esPredefinido  Boolean            @map("es_predefinido")
+  origenModuloId String?            @map("origen_modulo_id") @db.Uuid
+  creadoPorId    String?            @map("creado_por") @db.Uuid
+  metodologia    Metodologia?       @relation(fields: [metodologiaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  origenModulo   Modulo?            @relation("Modulo_origen_modulo_id", fields: [origenModuloId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  creadoPor      Usuario?           @relation(fields: [creadoPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  asignaciones   AsignacionModulo[]
+  duplicados     Modulo[]           @relation("Modulo_origen_modulo_id")
+  simbolos       ModuloSimbolo[]
+  repeticiones   RepeticionSesion[]
+  progresos      ProgresoModulo[]
+  intentos       Intento[]
+}
+
+/// Los seis puntos y los 33 signos del alcance. La fuente de verdad es `braille-core` (ADR-0006).
+model SimboloBraille {
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  caracter             String             @unique @db.VarChar(10)
+  nombreHablado        String             @map("nombre_hablado") @db.VarChar(50)
+  tipo                 TipoSimbolo
+  mascara              Int                @db.SmallInt
+  descripcionForma     String?            @map("descripcion_forma")
+  modulos              ModuloSimbolo[]
+  repeticiones         RepeticionSesion[]
+  intentosComoEsperado Intento[]          @relation("Intento_simbolo_esperado_id")
+  intentosComoElegido  Intento[]          @relation("Intento_simbolo_elegido_id")
+}
+
+/// Signos de cada módulo, con su bloque y su orden.
+model ModuloSimbolo {
+  moduloId  String                @map("modulo_id") @db.Uuid
+  simboloId String                @map("simbolo_id") @db.Uuid
+  bloque    Int                   @default(1) @db.SmallInt
+  orden     Int                   @db.SmallInt
+  modulo    Modulo                @relation(fields: [moduloId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  simbolo   SimboloBraille        @relation(fields: [simboloId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  progresos ProgresoSignoModulo[]
+
+  @@id([moduloId, simboloId])
+  @@unique([moduloId, bloque, orden])
+}
+
+/// Permiso de un solo uso para una sesión de investigación autónoma (RF-39a, RN-46).
+model HabilitacionInvestigacionAutonoma {
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  estudianteId    String             @map("estudiante_id") @db.Uuid
+  habilitadaPorId String             @map("habilitada_por") @db.Uuid
+  fechaJornada    DateTime           @map("fecha_jornada") @db.Date
+  estado          EstadoHabilitacion
+  creadaEn        DateTime           @map("creada_en") @db.Timestamptz(6)
+  consumidaEn     DateTime?          @map("consumida_en") @db.Timestamptz(6)
+  canceladaEn     DateTime?          @map("cancelada_en") @db.Timestamptz(6)
+  estudiante      Usuario            @relation("HabilitacionInvestigacionAutonoma_estudiante_id", fields: [estudianteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  habilitadaPor   Usuario            @relation("HabilitacionInvestigacionAutonoma_habilitada_por", fields: [habilitadaPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sesion          SesionPractica?
+}
+
+/// Sesión guiada o autónoma. Los tiempos de los intentos se cuentan desde su inicio (RF-39a).
+model SesionPractica {
+  id                     String                             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  codigoSesion           String                             @unique @map("codigo_sesion") @db.VarChar(12)
+  estudianteId           String                             @map("estudiante_id") @db.Uuid
+  tipo                   TipoSesion
+  finalidad              FinalidadSesion                    @default(ORDINARIA)
+  abiertaPorId           String                             @map("abierta_por") @db.Uuid
+  tutorAcompananteId     String?                            @map("tutor_acompanante_id") @db.Uuid
+  habilitacionAutonomaId String?                            @unique @map("habilitacion_autonoma_id") @db.Uuid
+  metodologiaId          String                             @map("metodologia_id") @db.Uuid
+  grupoId                String?                            @map("grupo_id") @db.Uuid
+  modoNarracionSesion    ModoNarracion                      @map("modo_narracion_sesion")
+  tiempoCierreS          Int?                               @map("tiempo_cierre_s") @db.SmallInt
+  desconexiones          Int                                @default(0) @db.SmallInt
+  fechaInicio            DateTime                           @map("fecha_inicio") @db.Timestamptz(6)
+  fechaFin               DateTime?                          @map("fecha_fin") @db.Timestamptz(6)
+  estudiante             Usuario                            @relation("SesionPractica_estudiante_id", fields: [estudianteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  abiertaPor             Usuario                            @relation("SesionPractica_abierta_por", fields: [abiertaPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tutorAcompanante       Usuario?                           @relation("SesionPractica_tutor_acompanante_id", fields: [tutorAcompananteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  habilitacionAutonoma   HabilitacionInvestigacionAutonoma? @relation(fields: [habilitacionAutonomaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  metodologia            Metodologia                        @relation(fields: [metodologiaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  grupo                  Grupo?                             @relation(fields: [grupoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  repeticiones           RepeticionSesion[]
+  progresosAprobados     ProgresoModulo[]
+  intentos               Intento[]
+
+  @@unique([id, estudianteId], map: "uq_sesion_estudiante")
+}
+
+/// Repeticiones de la presentación de un signo (RF-07, RF-39b).
+model RepeticionSesion {
+  id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sesionId            String         @map("sesion_id") @db.Uuid
+  moduloId            String         @map("modulo_id") @db.Uuid
+  simboloId           String         @map("simbolo_id") @db.Uuid
+  tiempoDesdeInicioMs Int            @map("tiempo_desde_inicio_ms")
+  registradoEn        DateTime       @map("registrado_en") @db.Timestamptz(6)
+  sesion              SesionPractica @relation(fields: [sesionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  modulo              Modulo         @relation(fields: [moduloId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  simbolo             SimboloBraille @relation(fields: [simboloId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// Un módulo está aprobado cuando sus dos fases lo están (RF-48).
+model ProgresoModulo {
+  usuarioId          String          @map("usuario_id") @db.Uuid
+  moduloId           String          @map("modulo_id") @db.Uuid
+  fase               Fase
+  estado             EstadoProgreso
+  fechaInicio        DateTime        @map("fecha_inicio") @db.Timestamptz(6)
+  fechaAprobacion    DateTime?       @map("fecha_aprobacion") @db.Timestamptz(6)
+  sesionAprobacionId String?         @map("sesion_aprobacion_id") @db.Uuid
+  usuario            Usuario         @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  modulo             Modulo          @relation(fields: [moduloId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sesionAprobacion   SesionPractica? @relation(fields: [sesionAprobacionId, usuarioId], references: [id, estudianteId], onDelete: NoAction, onUpdate: NoAction, map: "fk_progreso_sesion")
+
+  @@id([usuarioId, moduloId, fase])
+}
+
+/// Avance signo por signo (RF-22, RF-24, RF-47).
+model ProgresoSignoModulo {
+  usuarioId             String        @map("usuario_id") @db.Uuid
+  moduloId              String        @map("modulo_id") @db.Uuid
+  simboloId             String        @map("simbolo_id") @db.Uuid
+  presentado            Boolean       @default(false)
+  primeraPresentacionEn DateTime?     @map("primera_presentacion_en") @db.Timestamptz(6)
+  acertadoEscritura     Boolean       @default(false) @map("acertado_escritura")
+  pendienteRepaso       Boolean       @default(false) @map("pendiente_repaso")
+  actualizadoEn         DateTime      @map("actualizado_en") @db.Timestamptz(6)
+  usuario               Usuario       @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  moduloSimbolo         ModuloSimbolo @relation(fields: [moduloId, simboloId], references: [moduloId, simboloId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([usuarioId, moduloId, simboloId])
+}
+
+/// Cada respuesta del estudiante. El `id` lo genera el cliente: reenviarlo no lo duplica (RF-23).
+model Intento {
+  id                  String           @id @db.Uuid
+  estudianteId        String           @map("estudiante_id") @db.Uuid
+  sesionId            String           @map("sesion_id") @db.Uuid
+  moduloId            String           @map("modulo_id") @db.Uuid
+  tipoActividad       TipoActividad    @map("tipo_actividad")
+  simboloEsperadoId   String           @map("simbolo_esperado_id") @db.Uuid
+  /// Máscaras de 6 bits, de 1 a 63: el bit i − 1 es el punto i, igual que en el protocolo.
+  mascaraEsperada     Int              @map("mascara_esperada") @db.SmallInt
+  simboloElegidoId    String?          @map("simbolo_elegido_id") @db.Uuid
+  mascaraRespuesta    Int?             @map("mascara_respuesta") @db.SmallInt
+  resultado           ResultadoIntento
+  origenEntrada       OrigenEntrada?   @map("origen_entrada")
+  orientacionEfectiva Orientacion?     @map("orientacion_efectiva")
+  modoEscritura       ModoEscritura?   @map("modo_escritura")
+  tiempoCierreS       Int?             @map("tiempo_cierre_s") @db.SmallInt
+  tiempoDesdeInicioMs Int              @map("tiempo_desde_inicio_ms")
+  duracionRespuestaMs Int              @map("duracion_respuesta_ms")
+  realizadoEn         DateTime         @map("realizado_en") @db.Timestamptz(6)
+  recibidoEn          DateTime         @default(now()) @map("recibido_en") @db.Timestamptz(6)
+  estudiante          Usuario          @relation(fields: [estudianteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sesion              SesionPractica   @relation(fields: [sesionId, estudianteId], references: [id, estudianteId], onDelete: NoAction, onUpdate: NoAction, map: "fk_intento_sesion")
+  modulo              Modulo           @relation(fields: [moduloId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  simboloEsperado     SimboloBraille   @relation("Intento_simbolo_esperado_id", fields: [simboloEsperadoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  simboloElegido      SimboloBraille?  @relation("Intento_simbolo_elegido_id", fields: [simboloElegidoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([estudianteId, realizadoEn])
+  @@index([sesionId])
 }
