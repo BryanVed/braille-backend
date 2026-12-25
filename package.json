@@ -21,6 +21,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "test:bd": "vitest run --config ./vitest.config.bd.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:migrar": "prisma migrate dev",
