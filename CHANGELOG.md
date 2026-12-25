@@ -20,4 +20,5 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Seguridad
 
+- Sin vulnerabilidades altas ni críticas en `pnpm audit`: `cross-spawn` 7.0.6 → 7.1.2 en el lockfile (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). `effect` 3.22.1 (GHSA-7589-6fvf-x4pw), `mysql2` 3.25.0 (GHSA-f763-mv98-7rv9) y `es-toolkit` 1.53.1 (GHSA-mc5p-3gj7-h877) van en `pnpm.overrides`, porque `prisma` 7.10.1 y `@nestjs/swagger` 12.0.2 fijan versiones vulnerables. Quitar cada una cuando el paquete que la trae ya use una versión corregida.
 - Sin vulnerabilidades altas en `pnpm audit`, todo con versiones de parche: `zod` 4.6.5 → 4.6.7 (GHSA-mrhx-c7xc-m3w5); `prisma`, `@prisma/client` y `@prisma/adapter-pg` 7.10.0 → 7.10.1 (traen `deepmerge-ts` 8 y `mysql2` 3.24); `vitest` y `@vitest/coverage-v8` 4.1.11 → 4.1.12; `source-map-js` 1.2.2 en el lockfile. `vite` 8.3.7 queda declarado como `devDependency`: era un peer de `vitest` instalado automáticamente y fijado en 8.3.1.
