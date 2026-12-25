@@ -1,6 +1,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import { FiltroProblemDetails } from './comun/problem-details.filter.js';
+import { ValidacionPipe } from './comun/validacion.pipe.js';
 import type { Configuracion } from './config/configuracion.js';
 import { VERSION_API } from './version.js';
 
@@ -11,6 +12,7 @@ import { VERSION_API } from './version.js';
 export function configurarApp(app: NestFastifyApplication, config: Configuracion): OpenAPIObject {
   app.setGlobalPrefix('v1');
   app.useGlobalFilters(new FiltroProblemDetails());
+  app.useGlobalPipes(new ValidacionPipe());
   app.enableCors({ origin: config.origenesWeb });
 
   const documento = SwaggerModule.createDocument(

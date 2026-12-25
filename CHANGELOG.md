@@ -7,6 +7,7 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- Validación de las entradas con Zod (ADR-0023, RF-56, RNF-06): `ValidacionPipe` rechaza los datos inválidos y falla si a un cuerpo, una consulta o un parámetro de ruta le falta el esquema. Los errores salen en `errores`, como `{ campo, mensaje }`, sin repetir el valor recibido. Una prueba recorre todas las rutas y exige objetos estrictos, que rechazan los campos que el contrato no nombra. Todavía no hay endpoints que reciban datos.
 - Carga inicial de datos (RF-08, RF-29, RN-28): `pnpm db:cargar` crea los 3 roles, la metodología por series, los módulos 0 a 3, los 6 puntos y las 27 letras. Se puede repetir: corrige lo que cambió, no borra nada y no crea cuentas. El contenedor la ejecuta en cada arranque, después de las migraciones.
 - `pnpm test` compara los signos con `braille-core` (ADR-0006 y ADR-0020). La CI descarga `BryanVed/braille-frontend` en `develop` para hacerlo; en local usa `../braille-frontend` y, si no existe, omite la comparación con un aviso.
 - Modelo relacional v2.1 en `prisma/schema.prisma` y la migración `modelo_v21`: 23 tablas, 21 enumeraciones, 32 restricciones `CHECK` y 9 índices únicos parciales. Reemplaza el borrador (`usuarios` e `intentos`), sin convertir sus datos: si hay alguno, la migración se detiene. Todavía no hay módulos ni endpoints que lo usen (RF-23).
@@ -21,6 +22,8 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Corregido
 
+- Los errores no repiten la consulta de la dirección en `instance` ni en `detail`, y los de Fastify (JSON inválido, formato no admitido, tamaño excedido y dirección mal codificada o muy larga) salen en español.
+- El mensaje de un error 500 ya no queda en el registro ni llega al cliente: puede traer datos personales. Se registran la operación, el tipo, el código y la traza.
 - El check "Conventional Commits" no corría en ningún PR: `.github/workflows/pr-title.yml` usaba `pull_request_target`, que GitHub toma de la rama por defecto (`main`), donde el flujo no existe. Ahora usa `pull_request`.
 
 ### Seguridad

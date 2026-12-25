@@ -14,7 +14,7 @@ navegador. Esta API recibe el progreso ya registrado, por eso el frontend sigue 
 | ------------- | ------------------------------------------------------------------------------- |
 | Framework     | NestJS 12 (ESM) con adaptador Fastify                                           |
 | Base de datos | PostgreSQL 17 con Prisma 7 (adaptador `pg`)                                     |
-| Validación    | Zod (configuración; en los módulos, validación por Standard Schema de NestJS)   |
+| Validación    | Zod (configuración y entradas, con la opción `schema` de NestJS)                |
 | Contrato      | OpenAPI generado desde el código: `/docs` (interfaz) y `openapi.json` (archivo) |
 | Errores       | RFC 9457 _Problem Details_, con mensajes en español claro                       |
 | Pruebas       | Vitest (unitarias, e2e sobre Fastify y reglas de PostgreSQL)                    |
@@ -27,11 +27,11 @@ navegador. Esta API recibe el progreso ya registrado, por eso el frontend sigue 
 braille-backend/
 ├─ src/
 │  ├─ main.ts                 Arranque (Fastify en 0.0.0.0, puerto de PORT)
-│  ├─ configurar-app.ts       Prefijo /v1, CORS, Problem Details y OpenAPI (común a todo)
+│  ├─ configurar-app.ts       Prefijo /v1, CORS, errores, validación y OpenAPI (común a todo)
 │  ├─ app.module.ts           Monolito modular: un módulo por dominio
 │  ├─ config/                 Variables de entorno validadas con Zod
 │  ├─ prisma/                 PrismaService (cliente compartido)
-│  ├─ comun/                  Filtro de errores Problem Details
+│  ├─ comun/                  Errores Problem Details y validación de entradas
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud

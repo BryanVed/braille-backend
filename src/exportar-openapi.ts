@@ -5,14 +5,15 @@
  */
 import { writeFile } from 'node:fs/promises';
 import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
+import { AdaptadorFastify } from './comun/adaptador-fastify.js';
 import { CONFIGURACION, type Configuracion } from './config/configuracion.js';
 import { configurarApp } from './configurar-app.js';
 
 process.env.DATABASE_URL ??= 'postgresql://openapi:openapi@localhost:5432/openapi';
 
-const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), {
+const app = await NestFactory.create<NestFastifyApplication>(AppModule, new AdaptadorFastify(), {
   logger: false,
 });
 const documento = configurarApp(app, app.get<Configuracion>(CONFIGURACION));

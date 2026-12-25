@@ -42,8 +42,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 ## Stack (versiones exactas en `package.json`)
 
 Node.js ≥ 22.13 · pnpm 10.28 · TypeScript 6 (ESM, `module: nodenext`) · NestJS 12 con adaptador
-Fastify 5 · Prisma 7 con `@prisma/adapter-pg` · PostgreSQL 17 · Zod 4 (solo para validar la
-configuración) · OpenAPI con `@nestjs/swagger` · Vitest 4 · oxlint · Prettier · Docker · Railway.
+Fastify 5 · Prisma 7 con `@prisma/adapter-pg` · PostgreSQL 17 · Zod 4 (configuración
+y entradas de la API) · OpenAPI con `@nestjs/swagger` · Vitest 4 · oxlint · Prettier · Docker · Railway.
 
 ## Estructura actual
 
@@ -51,18 +51,19 @@ configuración) · OpenAPI con `@nestjs/swagger` · Vitest 4 · oxlint · Pretti
 src/
 ├── main.ts                 Arranque: carga .env, crea la app Fastify y escucha en 0.0.0.0
 ├── app.module.ts           Importa ConfiguracionModule, PrismaModule y SaludModule
-├── configurar-app.ts       Prefijo /v1, filtro de errores, CORS y Swagger (lo comparten main, e2e y export)
+├── configurar-app.ts       Prefijo /v1, filtro de errores, validación, CORS y Swagger (main, e2e y export)
 ├── exportar-openapi.ts     Escribe openapi.json sin conectarse a la base
 ├── cargar-datos.ts         Comando de la carga inicial (`pnpm db:cargar`)
 ├── carga-inicial/          Catálogo (roles, metodología, módulos y signos), su carga y sus pruebas
 ├── version.ts              VERSION_API (subirla junto con package.json)
 ├── config/                 configuracion.ts (Zod), módulo global y su prueba (configuracion.spec.ts)
-├── comun/                  problem-details.filter.ts (FiltroProblemDetails)
+├── comun/                  FiltroProblemDetails, ValidacionPipe (entradas) y AdaptadorFastify
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
 prisma/                     schema.prisma (modelo v2.1: 23 tablas) y migraciones
-test/api.e2e-spec.ts        E2E con app.inject de Fastify y PrismaService simulado
+test/*.e2e-spec.ts          E2E con app.inject de Fastify y PrismaService simulado
+test/soporte/               App de las e2e y revisión de entradas sin esquema
 test/bd/                    Reglas del modelo contra un PostgreSQL real (`*.bd-spec.ts`)
 openapi.json                Contrato publicado (verificado en CI)
 docker-compose.yml          db (PostgreSQL) y, con el perfil `completo`, la API
@@ -113,6 +114,19 @@ por coma; por defecto `http://localhost:5173`), `PORT` (por defecto 3000) y `NOD
   `exportar-openapi.ts` y `prisma.config.ts` cargan `.env` o ponen un valor por defecto).
 - Todas las rutas van bajo `/v1`. Un cambio incompatible va en `/v2`, no sobre `/v1`.
 
+## Validación de entradas (ADR-0023)
+
+- Cada `@Body`, `@Query` y `@Param` lleva su esquema de Zod en la opción `schema`. Sin él,
+  `ValidacionPipe` responde 500 y no ejecuta la operación. El cuerpo y la consulta se piden completos,
+  no por campo (`@Body('campo')`).
+- Una prueba e2e recorre todas las rutas (`test/soporte/entradas-sin-esquema.ts`) y falla con una
+  entrada sin esquema, un objeto no estricto o un parámetro que evita la validación: `@Req`, `@Res`,
+  `@RawBody`, archivos o un decorador propio. Admitir uno exige agregarlo allí y revisarlo en el PR.
+- Los objetos son estrictos (`z.strictObject`) y cada regla lleva su mensaje en español, sin repetir el
+  valor recibido. Una regla sin mensaje responde «Revise este dato.».
+- El tipo sale de `z.infer`. Los cuerpos llevan nombre con `.meta({ id })`.
+- El esquema no consulta la base de datos: eso lo comprueba el servicio.
+
 ## Contrato con el frontend
 
 - `openapi.json` es el contrato que consume `braille-frontend`. Tras cambiar un endpoint o un DTO,
@@ -128,7 +142,13 @@ por coma; por defecto `http://localhost:5173`), `PORT` (por defecto 3000) y `NOD
 detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: application/problem+json`.
 - `title` y `detail` en español claro, escritos para ser escuchados. Las rutas inexistentes
   responden "No existe la ruta GET /v1/…".
-- Nunca enviar al cliente el detalle de un error 500; solo se registra en el servidor.
+- `errores` es una lista de `{ campo, mensaje }`. `campo` es `cuerpo`, `consulta` o `ruta` cuando el
+  problema es de la entrada completa.
+- `instance` y `detail` no incluyen la consulta de la dirección.
+- Los mensajes dicen qué pasó y qué hacer. No piden recargar la página: se perdería la práctica en
+  curso, que vive en la memoria del navegador.
+- El mensaje de un error 500 no va al cliente ni al registro, porque puede traer datos personales. El
+  registro guarda la operación, el tipo, el código y la traza.
 
 ## Base de datos y migraciones
 
