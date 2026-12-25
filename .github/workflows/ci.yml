@@ -43,7 +43,18 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+
+      # `pnpm test` compara los signos con braille-core, que vive en el otro repositorio (ADR-0006).
+      # Va después de format:check, que revisaría también esta carpeta.
+      - uses: actions/checkout@v4
+        with:
+          repository: BryanVed/braille-frontend
+          ref: develop
+          path: braille-frontend
+          persist-credentials: false
       - run: pnpm test
+        env:
+          RUTA_BRAILLE_FRONTEND: braille-frontend
       - run: pnpm test:e2e
 
       # Reglas del modelo que garantiza PostgreSQL. Usa la base braille_pruebas del mismo servidor.
@@ -51,6 +62,10 @@ jobs:
 
       # Las migraciones deben aplicarse limpias sobre una base vacía.
       - run: pnpm db:desplegar
+
+      # La carga inicial corre en cada arranque del contenedor: debe poder repetirse.
+      - run: pnpm db:cargar
+      - run: node dist/cargar-datos.js
 
       # El contrato publicado (openapi.json) debe coincidir con el código.
       - run: pnpm openapi:exportar

@@ -32,6 +32,8 @@ braille-backend/
 │  ├─ config/                 Variables de entorno validadas con Zod
 │  ├─ prisma/                 PrismaService (cliente compartido)
 │  ├─ comun/                  Filtro de errores Problem Details
+│  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
+│  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
 │  └─ exportar-openapi.ts     Genera openapi.json
 ├─ prisma/                    Modelo relacional v2.1: schema.prisma y migraciones
@@ -48,7 +50,8 @@ braille-backend/
 3. `pnpm install` (también genera el cliente de Prisma).
 4. `docker compose up -d db` levanta PostgreSQL.
 5. `pnpm db:desplegar` aplica las migraciones de `prisma/migrations`.
-6. `pnpm start:dev` y abrir http://localhost:3000/v1/salud y http://localhost:3000/docs.
+6. `pnpm db:cargar` carga los roles, la metodología, los módulos y los signos.
+7. `pnpm start:dev` y abrir http://localhost:3000/v1/salud y http://localhost:3000/docs.
 
 ## Comandos
 
@@ -60,6 +63,7 @@ braille-backend/
 | `pnpm lint` / `pnpm typecheck`   | oxlint / TypeScript                                               |
 | `pnpm db:migrar --name <nombre>` | Crea y aplica una migración en desarrollo                         |
 | `pnpm db:desplegar`              | Aplica migraciones pendientes (CI y producción)                   |
+| `pnpm db:cargar`                 | Carga los datos iniciales; se puede repetir                       |
 | `pnpm openapi:exportar`          | Regenera `openapi.json`                                           |
 | `pnpm build` / `pnpm start:prod` | Compila / ejecuta la versión compilada                            |
 
@@ -91,7 +95,7 @@ braille-backend/
 2. Variables: `DATABASE_URL` (referencia a la base de Railway) y `ORIGENES_WEB` con la URL del
    frontend. `PORT` la asigna Railway.
 3. Activar _Wait for CI_ para que solo se despliegue un commit con el CI en verde.
-4. Al arrancar, el contenedor aplica las migraciones pendientes y luego inicia la API.
+4. Al arrancar, el contenedor aplica las migraciones pendientes, carga los datos iniciales e inicia la API.
 
 ## Próximos pasos
 

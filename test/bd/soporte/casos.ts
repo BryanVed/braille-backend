@@ -55,10 +55,13 @@ export async function sinGuardar(
   trabajo: (tx: Prisma.TransactionClient) => Promise<void>,
 ): Promise<void> {
   await db
-    .$transaction(async (tx) => {
-      await trabajo(tx);
-      throw new Revertir();
-    })
+    .$transaction(
+      async (tx) => {
+        await trabajo(tx);
+        throw new Revertir();
+      },
+      { timeout: 30_000 },
+    )
     .catch((error: unknown) => {
       if (!(error instanceof Revertir)) throw error;
     });
