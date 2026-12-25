@@ -20,5 +20,12 @@
     "noUncheckedIndexedAccess": true,
     "types": ["vitest/globals", "node"]
   },
-  "include": ["src", "test", "prisma.config.ts", "vitest.config.ts", "vitest.config.e2e.ts", "vitest.config.bd.ts"]
+  "include": [
+    "src",
+    "test",
+    "prisma.config.ts",
+    "vitest.config.ts",
+    "vitest.config.e2e.ts",
+    "vitest.config.bd.ts"
+  ]
 }
