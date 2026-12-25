@@ -26,6 +26,7 @@
     "format:check": "prettier --check .",
     "db:migrar": "prisma migrate dev",
     "db:desplegar": "prisma migrate deploy",
+    "db:cargar": "nest build && node dist/cargar-datos.js",
     "openapi:exportar": "nest build && node dist/exportar-openapi.js"
   },
   "dependencies": {

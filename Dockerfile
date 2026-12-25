@@ -20,5 +20,5 @@ COPY --from=construccion /app/prisma ./prisma
 COPY --from=construccion /app/dist ./dist
 RUN pnpm install --frozen-lockfile --prod
 EXPOSE 3000
-# Aplica las migraciones pendientes y luego arranca la API.
-CMD ["sh", "-c", "pnpm exec prisma migrate deploy && node dist/main.js"]
+# Aplica las migraciones pendientes, carga los datos iniciales (se puede repetir) y arranca la API.
+CMD ["sh", "-c", "pnpm exec prisma migrate deploy && node dist/cargar-datos.js && node dist/main.js"]

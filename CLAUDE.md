@@ -34,8 +34,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 ## Etapa actual: versión de prueba
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de errores,
-  OpenAPI, un endpoint de salud y las tablas del modelo relacional v2.1. Ningún módulo de dominio
-  existe todavía.
+  OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.1 y la carga inicial de datos.
+  Ningún módulo de dominio existe todavía.
 - Los PR de esta etapa llevan la etiqueta **`prototipo`** en GitHub (también en `braille-frontend`);
   los de la versión final no la llevan. Las ramas siguen el flujo de la sección Git.
 
@@ -53,6 +53,8 @@ src/
 ├── app.module.ts           Importa ConfiguracionModule, PrismaModule y SaludModule
 ├── configurar-app.ts       Prefijo /v1, filtro de errores, CORS y Swagger (lo comparten main, e2e y export)
 ├── exportar-openapi.ts     Escribe openapi.json sin conectarse a la base
+├── cargar-datos.ts         Comando de la carga inicial (`pnpm db:cargar`)
+├── carga-inicial/          Catálogo (roles, metodología, módulos y signos), su carga y sus pruebas
 ├── version.ts              VERSION_API (subirla junto con package.json)
 ├── config/                 configuracion.ts (Zod), módulo global y su prueba (configuracion.spec.ts)
 ├── comun/                  problem-details.filter.ts (FiltroProblemDetails)
@@ -64,7 +66,7 @@ test/api.e2e-spec.ts        E2E con app.inject de Fastify y PrismaService simula
 test/bd/                    Reglas del modelo contra un PostgreSQL real (`*.bd-spec.ts`)
 openapi.json                Contrato publicado (verificado en CI)
 docker-compose.yml          db (PostgreSQL) y, con el perfil `completo`, la API
-Dockerfile                  Imagen de producción: migrate deploy y luego node dist/main.js
+Dockerfile                  Imagen de producción: migrate deploy, carga inicial y node dist/main.js
 ```
 
 ## Comandos (PowerShell)
@@ -84,12 +86,14 @@ Dockerfile                  Imagen de producción: migrate deploy y luego node d
 | `pnpm format` / `pnpm format:check`            | Prettier                                                          |
 | `pnpm db:migrar --name <nombre>`               | Crea y aplica una migración en desarrollo                         |
 | `pnpm db:desplegar`                            | Aplica migraciones pendientes (CI y producción)                   |
+| `pnpm db:cargar`                               | Compila y carga los datos iniciales; se puede repetir             |
 | `pnpm openapi:exportar`                        | Compila y regenera `openapi.json`                                 |
 
 El CI (`.github/workflows/ci.yml`) corre, en este orden: `format:check`, `lint`, `typecheck`,
-`test`, `test:e2e`, `test:bd`, `db:desplegar` sobre un PostgreSQL vacío y `openapi:exportar` +
-`git diff` de `openapi.json`. Antes de dar un cambio por terminado, correr al menos los cinco primeros,
-y `test:bd` si cambia el esquema.
+`test` (con `braille-frontend` descargado), `test:e2e`, `test:bd`, `db:desplegar` sobre un PostgreSQL
+vacío, `db:cargar` dos veces y `openapi:exportar` + `git diff` de `openapi.json`. Antes de dar un
+cambio por terminado, correr al menos los cinco primeros, y `test:bd` si cambia el esquema o la carga
+inicial.
 
 ## Variables de entorno
 
@@ -105,8 +109,8 @@ por coma; por defecto `http://localhost:5173`), `PORT` (por defecto 3000) y `NOD
 - Controladores delgados; la lógica va en los servicios.
 - La base de datos se usa solo a través de `PrismaService` (`src/prisma/`).
 - La configuración se lee solo desde `src/config/configuracion.ts`, validada con Zod; no leer
-  `process.env` en otro lugar (excepción actual: `main.ts`, `exportar-openapi.ts` y
-  `prisma.config.ts` cargan `.env` o ponen un valor por defecto).
+  `process.env` en otro lugar (excepción actual: `main.ts`, `cargar-datos.ts`,
+  `exportar-openapi.ts` y `prisma.config.ts` cargan `.env` o ponen un valor por defecto).
 - Todas las rutas van bajo `/v1`. Un cambio incompatible va en `/v2`, no sobre `/v1`.
 
 ## Contrato con el frontend
@@ -140,10 +144,13 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - El cliente se genera en `src/generated/prisma` (no versionado). Si faltan sus tipos:
   `pnpm exec prisma generate`.
 - En CI y producción se usa `prisma migrate deploy`; el contenedor lo ejecuta al arrancar.
+- **Los signos son una copia de `braille-core`** (ADR-0006 y ADR-0020). Se corrigen primero allá, luego en
+  `src/carga-inicial/catalogo.ts`, y se ejecuta `pnpm db:cargar`. `braille-core.spec.ts` compara las
+  dos: en local lee `../braille-frontend` (o `RUTA_BRAILLE_FRONTEND`).
 
 ## Pruebas
 
-- Unitarias junto al código (`*.spec.ts`); hoy solo `configuracion.spec.ts`.
+- Unitarias junto al código (`*.spec.ts`): la configuración y el catálogo de la carga inicial.
 - E2E en `test/`: la app completa con `app.inject` de Fastify y `PrismaService` reemplazado por un
   doble (no se usa Supertest ni una base real).
 - Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un

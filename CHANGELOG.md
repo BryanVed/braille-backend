@@ -7,6 +7,8 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- Carga inicial de datos (RF-08, RF-29, RN-28): `pnpm db:cargar` crea los 3 roles, la metodología por series, los módulos 0 a 3, los 6 puntos y las 27 letras. Se puede repetir: corrige lo que cambió, no borra nada y no crea cuentas. El contenedor la ejecuta en cada arranque, después de las migraciones.
+- `pnpm test` compara los signos con `braille-core` (ADR-0006 y ADR-0020). La CI descarga `BryanVed/braille-frontend` en `develop` para hacerlo; en local usa `../braille-frontend` y, si no existe, omite la comparación con un aviso.
 - Modelo relacional v2.1 en `prisma/schema.prisma` y la migración `modelo_v21`: 23 tablas, 21 enumeraciones, 32 restricciones `CHECK` y 9 índices únicos parciales. Reemplaza el borrador (`usuarios` e `intentos`), sin convertir sus datos: si hay alguno, la migración se detiene. Todavía no hay módulos ni endpoints que lo usen (RF-23).
 - `pnpm test:bd`: 122 pruebas de las reglas que garantiza PostgreSQL, incluido el inicio simultáneo de sesiones de investigación (RN-46) y la supresión de una cuenta (RN-19). Corren también en la CI.
 - Flujo `.github/workflows/seguridad.yml`: Gitleaks revisa secretos en el historial y `pnpm audit --audit-level high` revisa vulnerabilidades en dependencias, en cada PR y en cada push a `main`.
