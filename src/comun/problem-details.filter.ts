@@ -7,6 +7,7 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { EntradaInvalida, type ErrorDeCampo } from './validacion.pipe.js';
 
 /** Cuerpo de error según RFC 9457 (Problem Details for HTTP APIs). */
 export interface ProblemDetails {
@@ -16,7 +17,7 @@ export interface ProblemDetails {
   detail?: string;
   instance?: string;
   /** Lista de errores de validación, cuando los hay. */
-  errores?: unknown[];
+  errores?: ErrorDeCampo[];
 }
 
 const TITULOS: Record<number, string> = {
@@ -25,55 +26,93 @@ const TITULOS: Record<number, string> = {
   [HttpStatus.FORBIDDEN]: 'Sin permiso',
   [HttpStatus.NOT_FOUND]: 'Recurso no encontrado',
   [HttpStatus.CONFLICT]: 'Conflicto',
+  [HttpStatus.PAYLOAD_TOO_LARGE]: 'Datos demasiado grandes',
+  [HttpStatus.URI_TOO_LONG]: 'Dirección demasiado larga',
+  [HttpStatus.UNSUPPORTED_MEDIA_TYPE]: 'Formato no admitido',
   [HttpStatus.UNPROCESSABLE_ENTITY]: 'Datos no procesables',
   [HttpStatus.TOO_MANY_REQUESTS]: 'Demasiadas solicitudes',
   [HttpStatus.INTERNAL_SERVER_ERROR]: 'Error interno',
   [HttpStatus.SERVICE_UNAVAILABLE]: 'Servicio no disponible',
 };
 
+const registro = new Logger('Errores');
+
 /**
  * Convierte cualquier error en Problem Details con mensajes en español claro:
  * el frontend los muestra y el lector de pantalla los lee tal cual.
- * Los errores inesperados (500) se registran, pero su detalle nunca se envía al cliente.
  */
 @Catch()
 export class FiltroProblemDetails implements ExceptionFilter {
-  private readonly registro = new Logger('Errores');
-
   catch(excepcion: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
-    const respuesta = http.getResponse<FastifyReply>();
-    const solicitud = http.getRequest<FastifyRequest>();
-
-    const status =
-      excepcion instanceof HttpException ? excepcion.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-    const cuerpo: ProblemDetails = {
-      type: 'about:blank',
-      title: TITULOS[status] ?? 'Error',
-      status,
-      instance: solicitud.url,
-    };
-
-    if (excepcion instanceof HttpException) {
-      const contenido = excepcion.getResponse();
-      const mensaje =
-        typeof contenido === 'string' ? contenido : (contenido as { message?: unknown }).message;
-      if (Array.isArray(mensaje)) cuerpo.errores = mensaje;
-      else if (typeof mensaje === 'string') cuerpo.detail = traducir(mensaje, solicitud);
-    } else {
-      this.registro.error(excepcion);
-    }
-
-    void respuesta
-      .status(status)
-      .header('content-type', 'application/problem+json; charset=utf-8')
-      .send(cuerpo);
+    responderError(excepcion, http.getRequest<FastifyRequest>(), http.getResponse<FastifyReply>());
   }
+}
+
+/**
+ * De un error 500 solo se registra su origen: el mensaje puede traer datos personales, así que no va
+ * ni al cliente ni al registro.
+ */
+export function responderError(
+  excepcion: unknown,
+  solicitud: FastifyRequest,
+  respuesta: FastifyReply,
+): void {
+  const status =
+    excepcion instanceof HttpException ? excepcion.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+  const cuerpo: ProblemDetails = {
+    type: 'about:blank',
+    title: TITULOS[status] ?? 'Error',
+    status,
+    instance: rutaSinConsulta(solicitud),
+  };
+
+  if (status === HttpStatus.INTERNAL_SERVER_ERROR) {
+    registro.error(describirOrigen(excepcion, solicitud));
+  } else if (excepcion instanceof EntradaInvalida) {
+    cuerpo.errores = excepcion.errores;
+  } else if (excepcion instanceof HttpException) {
+    const contenido = excepcion.getResponse();
+    const mensaje =
+      typeof contenido === 'string' ? contenido : (contenido as { message?: unknown }).message;
+    if (typeof mensaje === 'string') cuerpo.detail = traducir(mensaje, solicitud);
+  }
+
+  void respuesta
+    .status(status)
+    .header('content-type', 'application/problem+json; charset=utf-8')
+    .send(cuerpo);
+}
+
+/** La consulta puede traer datos que no deben repetirse en un error (ADR-0023). */
+function rutaSinConsulta({ url }: FastifyRequest): string {
+  return url.split(/[?#]/, 1)[0] ?? '';
 }
 
 /** Nest responde "Cannot GET /ruta" a las rutas inexistentes; se reemplaza por un texto en español. */
 function traducir(mensaje: string, solicitud: FastifyRequest): string {
-  if (/^Cannot [A-Z]+ /.test(mensaje))
-    return `No existe la ruta ${solicitud.method} ${solicitud.url}`;
+  if (mensaje.startsWith(`Cannot ${solicitud.method} `))
+    return `No existe la ruta ${solicitud.method} ${rutaSinConsulta(solicitud)}`;
   return mensaje;
+}
+
+/** Operación, tipo, código y traza. Sin el mensaje, los datos ni la dirección real. */
+function describirOrigen(error: unknown, solicitud: FastifyRequest): string {
+  const operacion = `${solicitud.method} ${solicitud.routeOptions.url ?? '(sin ruta)'}`;
+  if (!(error instanceof Error)) return `${operacion}: se lanzó un valor que no es un error`;
+  const tipo = /^[A-Za-z]+$/.test(error.name) ? error.name : 'Error';
+  const { code } = error as { code?: unknown };
+  const codigo = typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? ` ${code}` : '';
+  return `${operacion}: ${tipo}${codigo}${trazaSinMensaje(error)}`;
+}
+
+/**
+ * La traza empieza con el mensaje, que puede tener varias líneas y parecer parte de ella. Si no se
+ * puede separar con certeza, se omite.
+ */
+function trazaSinMensaje({ message, stack = '' }: Error): string {
+  const inicio = message ? stack.indexOf(message) : -1;
+  if (inicio < 0) return '';
+  const traza = stack.slice(inicio + message.length);
+  return traza.startsWith('\n    at ') ? traza : '';
 }

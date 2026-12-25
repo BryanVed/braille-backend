@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
-import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
+import { AdaptadorFastify } from './comun/adaptador-fastify.js';
 import { CONFIGURACION, type Configuracion } from './config/configuracion.js';
 import { configurarApp } from './configurar-app.js';
 
@@ -11,7 +12,7 @@ try {
   // sin archivo .env
 }
 
-const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+const app = await NestFactory.create<NestFastifyApplication>(AppModule, new AdaptadorFastify());
 const config = app.get<Configuracion>(CONFIGURACION);
 configurarApp(app, config);
 app.enableShutdownHooks();
