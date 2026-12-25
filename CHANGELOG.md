@@ -7,6 +7,8 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- Modelo relacional v2.1 en `prisma/schema.prisma` y la migración `modelo_v21`: 23 tablas, 21 enumeraciones, 32 restricciones `CHECK` y 9 índices únicos parciales. Reemplaza el borrador (`usuarios` e `intentos`), sin convertir sus datos: si hay alguno, la migración se detiene. Todavía no hay módulos ni endpoints que lo usen (RF-23).
+- `pnpm test:bd`: 122 pruebas de las reglas que garantiza PostgreSQL, incluido el inicio simultáneo de sesiones de investigación (RN-46) y la supresión de una cuenta (RN-19). Corren también en la CI.
 - Flujo `.github/workflows/seguridad.yml`: Gitleaks revisa secretos en el historial y `pnpm audit --audit-level high` revisa vulnerabilidades en dependencias, en cada PR y en cada push a `main`.
 
 ### Cambiado

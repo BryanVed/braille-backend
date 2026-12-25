@@ -46,6 +46,9 @@ jobs:
       - run: pnpm test
       - run: pnpm test:e2e
 
+      # Reglas del modelo que garantiza PostgreSQL. Usa la base braille_pruebas del mismo servidor.
+      - run: pnpm test:bd
+
       # Las migraciones deben aplicarse limpias sobre una base vacía.
       - run: pnpm db:desplegar
 
