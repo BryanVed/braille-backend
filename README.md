@@ -31,12 +31,13 @@ braille-backend/
 │  ├─ app.module.ts           Monolito modular: un módulo por dominio
 │  ├─ config/                 Variables de entorno validadas con Zod
 │  ├─ prisma/                 PrismaService (cliente compartido)
-│  ├─ comun/                  Errores Problem Details y validación de entradas
+│  ├─ comun/                  Errores Problem Details, validación de entradas y roles
+│  ├─ identidad/              Sesiones de acceso (todavía sin endpoints)
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
 │  └─ exportar-openapi.ts     Genera openapi.json
-├─ prisma/                    Modelo relacional v2.1: schema.prisma y migraciones
+├─ prisma/                    Modelo relacional v2.2: schema.prisma y migraciones
 ├─ test/                      Pruebas e2e y, en `bd/`, reglas de la base de datos
 ├─ openapi.json               Contrato que consume el frontend
 ├─ Dockerfile, docker-compose.yml
@@ -78,8 +79,9 @@ braille-backend/
 
 ## Convenciones
 
-- **Módulos por dominio:** `identidad`, `contenidos`, `progreso` y `reportes`. Cada uno expone un
-  servicio; ninguno importa el repositorio ni las tablas de otro.
+- **Módulos por dominio:** `identidad`, `contenidos`, `grupos`, `progreso` y `reportes`. Cada uno usa
+  solo los anteriores, por su servicio público, y ninguno toca las tablas de otro. Lo comprueba
+  `src/arquitectura.spec.ts`.
 - **Errores:** siempre Problem Details. Los mensajes se escriben pensando en que un lector de
   pantalla los leerá tal cual.
 - **Sincronización idempotente:** el `id` de cada intento lo genera el cliente (UUID) y la API hace
@@ -99,7 +101,7 @@ braille-backend/
 
 ## Próximos pasos
 
-- [x] Migración del modelo relacional v2.1.
+- [x] Migración del modelo relacional v2.2.
 - [ ] Módulo `identidad`: registro, inicio de sesión accesible y roles (RF-18).
 - [ ] Módulo `progreso`: `POST /v1/intentos` idempotente y metas (RF-14, RF-15).
 - [ ] Módulo `contenidos` (RF-13) y `reportes` (RF-16, RF-20).

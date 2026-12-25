@@ -1,8 +1,8 @@
-// Modelo relacional v2.1: 23 tablas y 21 enumeraciones. El diseño, con el motivo de cada atributo, está
+// Modelo relacional v2.2: 24 tablas y 22 enumeraciones. El diseño, con el motivo de cada atributo, está
 // en docs/arquitectura/ del espacio de trabajo ("Modelo relacional del aplicativo…").
 //
 // Las restricciones CHECK y los índices únicos parciales NO están en este archivo, porque Prisma no los
-// expresa sin funciones en prueba: están en SQL en la migración `modelo_v21`. Las comprueba
+// expresa sin funciones en prueba: están en SQL en las migraciones. Las comprueba
 // `pnpm test:bd`. Para agregar una, crea la migración con `--create-only` y escríbela a mano.
 //
 // Las tablas se llaman como en el modelo ("Usuario") y las columnas van en snake_case.
@@ -34,6 +34,12 @@ enum EstadoSolicitudRol {
 enum PropositoToken {
   RECUPERAR_CONTRASENA @map("recuperar_contrasena")
   RECUPERAR_CODIGO     @map("recuperar_codigo")
+}
+
+/// Credencial con la que entró la persona (ADR-0021).
+enum MedioAcceso {
+  CONTRASENA @map("contrasena")
+  CODIGO     @map("codigo")
 }
 
 enum ModoNarracion {
@@ -165,6 +171,7 @@ model Usuario {
   solicitudesRol             SolicitudRol[]                      @relation("SolicitudRol_usuario_id")
   solicitudesRolRevisadas    SolicitudRol[]                      @relation("SolicitudRol_revisado_por")
   tokensRecuperacion         TokenRecuperacion[]
+  sesionesAcceso             SesionAcceso[]
   preferencia                PreferenciaEstudiante?
   autorizaciones             RegistroAutorizacion[]              @relation("RegistroAutorizacion_usuario_id")
   autorizacionesRegistradas  RegistroAutorizacion[]              @relation("RegistroAutorizacion_registrado_por")
@@ -234,6 +241,21 @@ model TokenRecuperacion {
   usadoEn   DateTime?      @map("usado_en") @db.Timestamptz(6)
   creadoEn  DateTime       @map("creado_en") @db.Timestamptz(6)
   usuario   Usuario        @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// Sesión de quien entró al sitio (ADR-0021). No es la sesión de práctica. Guarda la huella del token de
+/// la cookie, nunca el token. Revocarla es borrar su fila.
+model SesionAcceso {
+  id                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenHash         String      @unique @map("token_hash") @db.VarChar(64)
+  usuarioId         String      @map("usuario_id") @db.Uuid
+  medio             MedioAcceso
+  creadaEn          DateTime    @map("creada_en") @db.Timestamptz(6)
+  ultimaActividadEn DateTime    @map("ultima_actividad_en") @db.Timestamptz(6)
+  venceEn           DateTime    @map("vence_en") @db.Timestamptz(6)
+  usuario           Usuario     @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([usuarioId])
 }
 
 /// Ajustes de práctica. Los de baja visión son datos sensibles (RF-35, RNF-05).

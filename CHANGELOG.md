@@ -7,6 +7,8 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- Sesiones de acceso (ADR-0021, RF-29, RN-03): tabla `SesionAcceso` y enumeración `MedioAcceso`, con la migración `sesion_acceso`, y el servicio que las abre, busca, renueva, cierra y limpia. Vencen tras 1 hora sin actividad y a las 24 horas de la entrada. Los roles salen de la cuenta y de la credencial. Todavía no hay endpoints que lo usen.
+- `src/arquitectura.spec.ts` comprueba el orden entre los módulos y que ninguno use las tablas de otro (ADR-0022).
 - Validación de las entradas con Zod (ADR-0023, RF-56, RNF-06): `ValidacionPipe` rechaza los datos inválidos y falla si a un cuerpo, una consulta o un parámetro de ruta le falta el esquema. Los errores salen en `errores`, como `{ campo, mensaje }`, sin repetir el valor recibido. Una prueba recorre todas las rutas y exige objetos estrictos, que rechazan los campos que el contrato no nombra. Todavía no hay endpoints que reciban datos.
 - Carga inicial de datos (RF-08, RF-29, RN-28): `pnpm db:cargar` crea los 3 roles, la metodología por series, los módulos 0 a 3, los 6 puntos y las 27 letras. Se puede repetir: corrige lo que cambió, no borra nada y no crea cuentas. El contenedor la ejecuta en cada arranque, después de las migraciones.
 - `pnpm test` compara los signos con `braille-core` (ADR-0006 y ADR-0020). La CI descarga `BryanVed/braille-frontend` en `develop` para hacerlo; en local usa `../braille-frontend` y, si no existe, omite la comparación con un aviso.
