@@ -1,6 +1,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import { FiltroProblemDetails } from './comun/problem-details.filter.js';
+import { COOKIE_DE_SESION } from './comun/acceso.js';
 import { ValidacionPipe } from './comun/validacion.pipe.js';
 import type { Configuracion } from './config/configuracion.js';
 import { VERSION_API } from './version.js';
@@ -13,7 +14,13 @@ export function configurarApp(app: NestFastifyApplication, config: Configuracion
   app.setGlobalPrefix('v1');
   app.useGlobalFilters(new FiltroProblemDetails());
   app.useGlobalPipes(new ValidacionPipe());
-  app.enableCors({ origin: config.origenesWeb });
+  // Solo el sitio puede leer las respuestas con la cookie de sesión (ADR-0021, sección 9).
+  app.enableCors({
+    origin: config.origenesWeb,
+    credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'DELETE'],
+  });
+  app.enableCsrfProtection({ trustedOrigins: config.origenesWeb });
 
   const documento = SwaggerModule.createDocument(
     app,
@@ -24,6 +31,7 @@ export function configurarApp(app: NestFastifyApplication, config: Configuracion
           'Los errores siguen RFC 9457 (application/problem+json).',
       )
       .setVersion(VERSION_API)
+      .addCookieAuth(COOKIE_DE_SESION)
       .build(),
   );
   // Interfaz en /docs y contrato JSON en /docs-json.

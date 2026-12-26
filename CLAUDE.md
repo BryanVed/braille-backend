@@ -27,7 +27,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   sesión), RF-43 (registro del tutor con aprobación), RF-45 (sesión guiada), RF-51 (consentimiento),
   RF-52 (eliminar o anonimizar una cuenta) y RF-56 (acceso del tutor y del administrador, recuperación
   y creación directa de tutores). Los contenidos salen de RF-08 (series) y de la tabla
-  del alfabeto (ADR-0006). Ninguno está implementado todavía.
+  del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29 y la carga inicial de RF-08.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
@@ -35,7 +35,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de errores,
   OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de datos y el
-  módulo `identidad`, que por ahora solo tiene el servicio de sesiones de acceso, sin endpoints.
+  módulo `identidad`: sesiones de acceso, control por rol y las operaciones de consultar, renovar y salir.
+  Todavía no hay forma de entrar (RF-56).
 - Los PR de esta etapa llevan la etiqueta **`prototipo`** en GitHub (también en `braille-frontend`);
   los de la versión final no la llevan. Las ramas siguen el flujo de la sección Git.
 
@@ -58,15 +59,15 @@ src/
 ├── carga-inicial/          Catálogo (roles, metodología, módulos y signos), su carga y sus pruebas
 ├── version.ts              VERSION_API (subirla junto con package.json)
 ├── config/                 configuracion.ts (Zod), módulo global y su prueba (configuracion.spec.ts)
-├── comun/                  FiltroProblemDetails, ValidacionPipe (entradas), AdaptadorFastify y roles
-├── identidad/              SesionesService: sesiones de acceso (ADR-0021)
+├── comun/                  FiltroProblemDetails, ValidacionPipe, AdaptadorFastify, roles y acceso.ts
+├── identidad/              Sesiones de acceso, su cookie, ControlDeAcceso y /v1/sesion-acceso (ADR-0021)
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
 prisma/                     schema.prisma (modelo v2.2: 24 tablas) y migraciones
 test/*.e2e-spec.ts          E2E con app.inject de Fastify y PrismaService simulado
-test/soporte/               App de las e2e y revisión de entradas sin esquema
-test/bd/                    Reglas del modelo contra un PostgreSQL real (`*.bd-spec.ts`)
+test/soporte/               App de las pruebas y revisión de rutas (entradas sin esquema, acceso sin declarar)
+test/bd/                    Reglas del modelo y acceso contra un PostgreSQL real (`*.bd-spec.ts`)
 openapi.json                Contrato publicado (verificado en CI)
 docker-compose.yml          db (PostgreSQL) y, con el perfil `completo`, la API
 Dockerfile                  Imagen de producción: migrate deploy, carga inicial y node dist/main.js
@@ -84,7 +85,7 @@ Dockerfile                  Imagen de producción: migrate deploy, carga inicial
 | `pnpm test` / `pnpm test:watch`                | Unitarias (`src/**/*.spec.ts`)                                    |
 | `pnpm test:cov`                                | Unitarias con cobertura (sin umbral configurado)                  |
 | `pnpm test:e2e`                                | E2E sobre Fastify (`test/**/*.e2e-spec.ts`), sin BD real          |
-| `pnpm test:bd`                                 | Reglas de PostgreSQL, sobre la base local `braille_pruebas`       |
+| `pnpm test:bd`                                 | Pruebas con PostgreSQL local (ver «Pruebas»)                      |
 | `pnpm lint` / `pnpm typecheck`                 | oxlint (`src/` y `test/`) / TypeScript                            |
 | `pnpm format` / `pnpm format:check`            | Prettier                                                          |
 | `pnpm db:migrar --name <nombre>`               | Crea y aplica una migración en desarrollo                         |
@@ -101,7 +102,7 @@ inicial.
 ## Variables de entorno
 
 `DATABASE_URL` (obligatoria, URL `postgres://` o `postgresql://`), `ORIGENES_WEB` (CORS, separadas
-por coma; por defecto `http://localhost:5173`), `PORT` (por defecto 3000) y `NODE_ENV`. Se validan en
+por coma, sin barra final, ruta ni comodines; por defecto `http://localhost:5173`), `PORT` (por defecto 3000) y `NODE_ENV`. Se validan en
 `src/config/configuracion.ts`; si falta algo, la API no arranca y dice qué corregir.
 
 ## Arquitectura (no romper)
@@ -119,6 +120,18 @@ por coma; por defecto `http://localhost:5173`), `PORT` (por defecto 3000) y `NOD
   `exportar-openapi.ts` y `prisma.config.ts` cargan `.env` o ponen un valor por defecto).
 - Todas las rutas van bajo `/v1`. Un cambio incompatible va en `/v2`, no sobre `/v1`.
 
+## Acceso y roles (ADR-0021, RF-29)
+
+- Cada operación declara en su método quién puede usarla, con `src/comun/acceso.ts`: `@Roles('TUTOR', …)`
+  exige al menos uno de esos roles y `@Publica()` no exige sesión. Sin declarar, o con los dos,
+  responde 500 y no se ejecuta. Una prueba e2e recorre todas las rutas y falla.
+- Lo que el sitio pide solo, sin una acción de la persona, lleva también `@SinActividad()`.
+- `@SesionActual()` entrega la sesión ya comprobada. Es el único decorador propio de parámetro admitido.
+- Sin una sesión vigente responde 401, siempre con el mismo texto; con otro rol, 403.
+- Los roles se leen de la base en cada petición y dependen de la credencial (RN-03).
+- Ninguna operación que cambie datos usa GET: el control de otros orígenes no lo revisa.
+- Un método HTTP nuevo se agrega también a CORS, en `configurar-app.ts`.
+
 ## Validación de entradas (ADR-0023)
 
 - Cada `@Body`, `@Query` y `@Param` lleva su esquema de Zod en la opción `schema`. Sin él,
@@ -126,7 +139,7 @@ por coma; por defecto `http://localhost:5173`), `PORT` (por defecto 3000) y `NOD
   no por campo (`@Body('campo')`).
 - Una prueba e2e recorre todas las rutas (`test/soporte/entradas-sin-esquema.ts`) y falla con una
   entrada sin esquema, un objeto no estricto o un parámetro que evita la validación: `@Req`, `@Res`,
-  `@RawBody`, archivos o un decorador propio. Admitir uno exige agregarlo allí y revisarlo en el PR.
+  `@RawBody`, archivos o un decorador propio (salvo `@SesionActual`). Admitir otro exige agregarlo allí y revisarlo en el PR.
 - Los objetos son estrictos (`z.strictObject`) y cada regla lleva su mensaje en español, sin repetir el
   valor recibido. Una regla sin mensaje responde «Revise este dato.».
 - El tipo sale de `z.infer`. Los cuerpos llevan nombre con `.meta({ id })`.
@@ -180,8 +193,10 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - E2E en `test/`: la app completa con `app.inject` de Fastify y `PrismaService` reemplazado por un
   doble (no se usa Supertest ni una base real).
 - Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un
-  PostgreSQL local, en `braille_pruebas`. Cada caso se revierte; solo guardan filas las de concurrencia, cuyo
+  PostgreSQL local, en `braille_pruebas`, que tiene el catálogo vacío. Cada caso se revierte; solo guardan filas las de concurrencia, cuyo
   orden fijan los bloqueos y no una espera fija (`sesiones.bd-spec.ts`).
+- La API completa con base real (`acceso.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo cargado.
+  Guarda filas: cada prueba crea sus personas. `pnpm test:bd` crea las dos bases si faltan y no borra nada.
 - Nombres de las pruebas en español, describiendo el comportamiento.
 
 ## Convenciones de código
@@ -211,9 +226,9 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
     hasta que un administrador lo apruebe.
   - Sesión en cookie `httpOnly` y autorización por rol (estudiante, tutor y administrador). Sin CAPTCHA
     ni pruebas cognitivas (WCAG 3.3.8).
-- Todo endpoint declara qué roles pueden usarlo. Solo son públicos la salud, el inicio de sesión, el
-  autoregistro de adultos y el registro de tutor, con límite de frecuencia por origen.
-  (Hoy no hay autenticación: el único endpoint es la salud.)
+- Todo endpoint declara qué roles pueden usarlo. Solo son públicos la salud, entrar, salir, pedir y usar
+  la recuperación de la contraseña, el autoregistro de adultos y el registro de tutor, con límite de
+  frecuencia por origen. Hoy existen la salud y salir; el límite llega con la entrada (RF-56).
 - Las cuentas de autoregistro no entran en la exportación de la investigación (RF-25).
 - No registrar datos personales en los logs.
 - Secretos solo en `.env` (no versionado), Railway y GitHub; `.env.example` sin valores reales.

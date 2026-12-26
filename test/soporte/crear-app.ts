@@ -10,23 +10,40 @@ import { PrismaService } from '../../src/prisma/prisma.service.js';
 
 interface Opciones {
   baseResponde?: boolean;
+  /** Base real, en lugar de la simulada. */
+  base?: PrismaService;
   /** Controladores que solo existen en la prueba. */
   controladores?: Type[];
   /** Recibe cada línea que la API escribe en el registro, con todos sus argumentos. */
   registro?: string[];
+  /** Recibe el nombre de cada operación que llega a la base simulada. */
+  consultas?: string[];
 }
 
-/** Levanta la API completa con Fastify, pero con una base de datos simulada. */
+/** Levanta la API completa con Fastify. Sin `base`, la base de datos es simulada y no tiene sesiones. */
 export async function crearApp({
   baseResponde = true,
   controladores = [],
   registro = [],
+  consultas = [],
+  base,
 }: Opciones = {}): Promise<NestFastifyApplication> {
   process.env.DATABASE_URL ??= 'postgresql://prueba:prueba@localhost:5432/prueba';
   const anotar = (...datos: unknown[]): void => {
     registro.push(datos.map((d) => (typeof d === 'string' ? d : inspect(d))).join(' '));
   };
-  const registrador: LoggerService = { log: () => {}, warn: anotar, error: anotar, fatal: anotar };
+  const registrador: LoggerService = {
+    log: anotar,
+    warn: anotar,
+    error: anotar,
+    fatal: anotar,
+    debug: anotar,
+    verbose: anotar,
+  };
+  const responder = (consulta: string, valor: unknown) => () => {
+    consultas.push(consulta);
+    return baseResponde ? Promise.resolve(valor) : Promise.reject(new Error('caída'));
+  };
 
   const modulo = await Test.createTestingModule({
     imports: [AppModule],
@@ -34,10 +51,17 @@ export async function crearApp({
   })
     .setLogger(registrador)
     .overrideProvider(PrismaService)
-    .useValue({
-      $queryRaw: () => (baseResponde ? Promise.resolve([1]) : Promise.reject(new Error('caída'))),
-      $disconnect: () => Promise.resolve(),
-    })
+    .useValue(
+      base ?? {
+        $queryRaw: responder('$queryRaw', [1]),
+        $disconnect: () => Promise.resolve(),
+        sesionAcceso: {
+          findUnique: responder('findUnique', null),
+          updateMany: responder('updateMany', { count: 0 }),
+          deleteMany: responder('deleteMany', { count: 0 }),
+        },
+      },
+    )
     .compile();
   const app = modulo.createNestApplication<NestFastifyApplication>(new AdaptadorFastify());
   configurarApp(app, app.get<Configuracion>(CONFIGURACION));

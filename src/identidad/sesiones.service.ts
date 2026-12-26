@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import type { SesionVigente } from '../comun/acceso.js';
 import type { NombreRol } from '../comun/roles.js';
 import type { MedioAcceso, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -17,15 +18,6 @@ const ROLES_POR_MEDIO: Record<MedioAcceso, NombreRol[]> = {
 const ROLES_DE_LA_CUENTA = {
   roles: { select: { rol: { select: { nombre: true } } } },
 } satisfies Prisma.UsuarioSelect;
-
-export interface SesionVigente {
-  id: string;
-  usuario: { id: string; nombre: string };
-  /** Los que tiene la cuenta y además permite la credencial. Nunca está vacío. */
-  roles: NombreRol[];
-  ultimaActividadEn: Date;
-  venceEn: Date;
-}
 
 /**
  * Sesiones de acceso (ADR-0021). La cookie lleva el token y la tabla guarda solo su huella: revocar una
@@ -110,6 +102,16 @@ export class SesionesService {
       select: { ultimaActividadEn: true },
     });
     return sesion?.ultimaActividadEn;
+  }
+
+  /** Segundos completos que quedan antes de cada límite. */
+  segundosRestantes({ ultimaActividadEn, venceEn }: SesionVigente, ahora = new Date()) {
+    const hasta = (limite: Date) =>
+      Math.max(0, Math.floor((limite.getTime() - ahora.getTime()) / 1000));
+    return {
+      segundosParaInactividad: hasta(sumar(ultimaActividadEn, INACTIVIDAD)),
+      segundosParaLimite: hasta(venceEn),
+    };
   }
 
   async cerrar(token: string, db: Prisma.TransactionClient = this.prisma): Promise<void> {

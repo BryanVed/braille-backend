@@ -31,8 +31,8 @@ braille-backend/
 │  ├─ app.module.ts           Monolito modular: un módulo por dominio
 │  ├─ config/                 Variables de entorno validadas con Zod
 │  ├─ prisma/                 PrismaService (cliente compartido)
-│  ├─ comun/                  Errores Problem Details, validación de entradas y roles
-│  ├─ identidad/              Sesiones de acceso (todavía sin endpoints)
+│  ├─ comun/                  Errores Problem Details, validación de entradas y acceso
+│  ├─ identidad/              Sesiones de acceso y control por rol
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
@@ -60,7 +60,7 @@ braille-backend/
 | -------------------------------- | ----------------------------------------------------------------- |
 | `pnpm start:dev`                 | API con recarga automática                                        |
 | `pnpm test` / `pnpm test:e2e`    | Pruebas unitarias / de extremo a extremo (sin base de datos real) |
-| `pnpm test:bd`                   | Reglas de PostgreSQL, sobre la base local `braille_pruebas`       |
+| `pnpm test:bd`                   | Pruebas con PostgreSQL local, en dos bases aparte                 |
 | `pnpm lint` / `pnpm typecheck`   | oxlint / TypeScript                                               |
 | `pnpm db:migrar --name <nombre>` | Crea y aplica una migración en desarrollo                         |
 | `pnpm db:desplegar`              | Aplica migraciones pendientes (CI y producción)                   |
@@ -96,12 +96,20 @@ braille-backend/
    PostgreSQL.
 2. Variables: `DATABASE_URL` (referencia a la base de Railway) y `ORIGENES_WEB` con la URL del
    frontend. `PORT` la asigna Railway.
+   El sitio y la API deben usar HTTPS y compartir el mismo sitio raíz (por ejemplo, `ejemplo.co` y
+   `api.ejemplo.co`): si no, el navegador no envía la cookie de sesión (ADR-0021).
 3. Activar _Wait for CI_ para que solo se despliegue un commit con el CI en verde.
 4. Al arrancar, el contenedor aplica las migraciones pendientes, carga los datos iniciales e inicia la API.
 
 ## Próximos pasos
 
 - [x] Migración del modelo relacional v2.2.
-- [ ] Módulo `identidad`: registro, inicio de sesión accesible y roles (RF-18).
-- [ ] Módulo `progreso`: `POST /v1/intentos` idempotente y metas (RF-14, RF-15).
-- [ ] Módulo `contenidos` (RF-13) y `reportes` (RF-16, RF-20).
+- [x] Módulo `identidad`: sesiones de acceso y control por rol (RF-29).
+- [ ] Módulo `identidad`: entrada, recuperación y creación de tutores (RF-56), registro del tutor
+      (RF-43), código del estudiante (RF-30) y autoregistro de adultos (RF-38).
+- [ ] Módulo `contenidos`: módulos por series (RF-08).
+- [ ] Módulo `grupos`: cuentas de estudiantes (RF-27), grupos (RF-31), metodología y módulos asignados
+      (RF-32a, RF-32b).
+- [ ] Módulo `progreso`: intentos con reenvío seguro (RF-23), sesiones de práctica (RF-39a, RF-39b) y
+      metas (RF-42).
+- [ ] Módulo `reportes`: panel del tutor (RF-33) y exportaciones (RF-25, RF-28).

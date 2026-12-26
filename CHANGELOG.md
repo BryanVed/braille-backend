@@ -7,7 +7,12 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
-- Sesiones de acceso (ADR-0021, RF-29, RN-03): tabla `SesionAcceso` y enumeración `MedioAcceso`, con la migración `sesion_acceso`, y el servicio que las abre, busca, renueva, cierra y limpia. Vencen tras 1 hora sin actividad y a las 24 horas de la entrada. Los roles salen de la cuenta y de la credencial. Todavía no hay endpoints que lo usen.
+- Control por rol en todas las operaciones (RF-29, RN-01, ADR-0021): cada una declara `@Roles` o `@Publica`, y la que no declara queda cerrada. Los roles se leen de la base en cada petición.
+- `GET /v1/sesion-acceso`, `POST /v1/sesion-acceso/renovacion` y `DELETE /v1/sesion-acceso`: consultar la sesión y cuánto le queda, renovarla y salir. La cookie es `__Host-sesion_acceso`. Todavía no hay forma de entrar (RF-56).
+- `Cache-Control: no-store` en toda operación que exige sesión.
+- Rechazo con 403 de las peticiones que cambian datos desde otros orígenes, y CORS con credenciales solo para `ORIGENES_WEB`.
+- `pnpm test:bd` prueba también la API completa, en otra base local (`braille_pruebas_api`), que crea si falta.
+- Sesiones de acceso (ADR-0021, RF-29, RN-03): tabla `SesionAcceso` y enumeración `MedioAcceso`, con la migración `sesion_acceso`, y el servicio que las abre, busca, renueva, cierra y limpia. Vencen tras 1 hora sin actividad y a las 24 horas de la entrada. Los roles salen de la cuenta y de la credencial.
 - `src/arquitectura.spec.ts` comprueba el orden entre los módulos y que ninguno use las tablas de otro (ADR-0022).
 - Validación de las entradas con Zod (ADR-0023, RF-56, RNF-06): `ValidacionPipe` rechaza los datos inválidos y falla si a un cuerpo, una consulta o un parámetro de ruta le falta el esquema. Los errores salen en `errores`, como `{ campo, mensaje }`, sin repetir el valor recibido. Una prueba recorre todas las rutas y exige objetos estrictos, que rechazan los campos que el contrato no nombra. Todavía no hay endpoints que reciban datos.
 - Carga inicial de datos (RF-08, RF-29, RN-28): `pnpm db:cargar` crea los 3 roles, la metodología por series, los módulos 0 a 3, los 6 puntos y las 27 letras. Se puede repetir: corrige lo que cambió, no borra nada y no crea cuentas. El contenedor la ejecuta en cada arranque, después de las migraciones.
@@ -18,6 +23,8 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Cambiado
 
+- `ORIGENES_WEB` se valida al arrancar: una lista vacía o un origen con barra final, ruta o comodín detiene la API y dice cómo corregirlo. Antes se aceptaba, aunque nunca coincidía con el del navegador.
+- `README.md`: los próximos pasos usan los números de la especificación 0.6.2.
 - Los alcances válidos en el título del PR (`.github/workflows/pr-title.yml`) son los de `docs/metodologia/flujo-de-trabajo.md`, iguales en los dos repos: `dispositivo`, `lectura`, `escritura`, `narracion`, `progreso`, `usuarios`, `dominio`, `api`, `ui`, `ci` y `deps`. Se quitan `identidad`, `contenidos`, `reportes`, `salud` y `prisma`.
 - `CLAUDE.md`: alineado con la especificación 0.6.2 y los ADR aceptados: el acceso y registro del ADR-0015, los RF que tocan la API (incluido RF-56) y sin las diferencias que ya resolvieron los ADR. La aprobación del otro integrante en los PR pasa a ser opcional.
 - `CLAUDE.md`: las ramas siguen Git Flow desde `develop` (`feature/RF-xx-…`) en lugar de ramas `prototipo/` desde `main`. La etiqueta `prototipo` se mantiene.
