@@ -15,6 +15,7 @@ navegador. Esta API recibe el progreso ya registrado, por eso el frontend sigue 
 | Framework     | NestJS 12 (ESM) con adaptador Fastify                                           |
 | Base de datos | PostgreSQL 17 con Prisma 7 (adaptador `pg`)                                     |
 | Validación    | Zod (configuración y entradas, con la opción `schema` de NestJS)                |
+| Contraseñas   | Argon2id con `@node-rs/argon2`                                                  |
 | Contrato      | OpenAPI generado desde el código: `/docs` (interfaz) y `openapi.json` (archivo) |
 | Errores       | RFC 9457 _Problem Details_, con mensajes en español claro                       |
 | Pruebas       | Vitest (unitarias, e2e sobre Fastify y reglas de PostgreSQL)                    |
@@ -32,7 +33,7 @@ braille-backend/
 │  ├─ config/                 Variables de entorno validadas con Zod
 │  ├─ prisma/                 PrismaService (cliente compartido)
 │  ├─ comun/                  Errores Problem Details, validación de entradas y acceso
-│  ├─ identidad/              Sesiones de acceso y control por rol
+│  ├─ identidad/              Sesiones de acceso, control por rol y comando del primer administrador
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
@@ -52,7 +53,24 @@ braille-backend/
 4. `docker compose up -d db` levanta PostgreSQL.
 5. `pnpm db:desplegar` aplica las migraciones de `prisma/migrations`.
 6. `pnpm db:cargar` carga los roles, la metodología, los módulos y los signos.
-7. `pnpm start:dev` y abrir http://localhost:3000/v1/salud y http://localhost:3000/docs.
+7. `pnpm administrador:crear` crea el primer administrador (ver la sección siguiente).
+8. `pnpm start:dev` y abrir http://localhost:3000/v1/salud y http://localhost:3000/docs.
+
+## Primer administrador
+
+`pnpm administrador:crear` crea la cuenta (RF-56, ADR-0021). Pide el nombre, el correo, la contraseña dos
+veces y la aceptación de la autorización de datos.
+
+- **Dónde:** en una terminal, después de `pnpm db:desplegar` y `pnpm db:cargar`. En el contenedor es
+  `node dist/identidad/crear-administrador.js`, también dentro de una terminal.
+- **Contraseña:** de 8 a 128 caracteres, con al menos una mayúscula y un símbolo. La Ñ y las letras con
+  tilde son letras, y el espacio no es un símbolo. No se ve al escribirla. No la pase como argumento:
+  quedaría en el historial.
+- **Una sola vez:** si ya hay un administrador, se detiene y no cambia nada.
+- **Producción:** con `NODE_ENV=production` se niega mientras el texto de la autorización sea el ficticio
+  de `src/identidad/autorizacion-datos.ts`. El equipo debe entregar el definitivo, con su versión.
+- **Límite aceptado en la versión de prueba:** si el único administrador olvida su contraseña, no hay forma
+  de recuperarla hasta que exista el servicio de correo. Guárdela en un gestor de contraseñas.
 
 ## Comandos
 
@@ -60,11 +78,12 @@ braille-backend/
 | -------------------------------- | ----------------------------------------------------------------- |
 | `pnpm start:dev`                 | API con recarga automática                                        |
 | `pnpm test` / `pnpm test:e2e`    | Pruebas unitarias / de extremo a extremo (sin base de datos real) |
-| `pnpm test:bd`                   | Pruebas con PostgreSQL local, en dos bases aparte                 |
+| `pnpm test:bd`                   | Pruebas con PostgreSQL local, en tres bases aparte                |
 | `pnpm lint` / `pnpm typecheck`   | oxlint / TypeScript                                               |
 | `pnpm db:migrar --name <nombre>` | Crea y aplica una migración en desarrollo                         |
 | `pnpm db:desplegar`              | Aplica migraciones pendientes (CI y producción)                   |
 | `pnpm db:cargar`                 | Carga los datos iniciales; se puede repetir                       |
+| `pnpm administrador:crear`       | Crea el primer administrador                                      |
 | `pnpm openapi:exportar`          | Regenera `openapi.json`                                           |
 | `pnpm build` / `pnpm start:prod` | Compila / ejecuta la versión compilada                            |
 
@@ -105,6 +124,7 @@ braille-backend/
 
 - [x] Migración del modelo relacional v2.2.
 - [x] Módulo `identidad`: sesiones de acceso y control por rol (RF-29).
+- [x] Contraseñas y comando del primer administrador (RF-56).
 - [ ] Módulo `identidad`: entrada, recuperación y creación de tutores (RF-56), registro del tutor
       (RF-43), código del estudiante (RF-30) y autoregistro de adultos (RF-38).
 - [ ] Módulo `contenidos`: módulos por series (RF-08).

@@ -8,6 +8,7 @@ declare module 'vitest' {
   export interface ProvidedContext {
     urlBaseDePruebas: string;
     urlBaseDePruebasApi: string;
+    urlBaseDePruebasComando: string;
   }
 }
 
@@ -15,10 +16,12 @@ declare module 'vitest' {
 const BASE_DE_PRUEBAS = 'braille_pruebas';
 /** Para la API completa. Tiene el catálogo cargado, porque las cuentas necesitan los roles. */
 const BASE_DE_LA_API = 'braille_pruebas_api';
+/** Para el comando del primer administrador, que solo funciona si todavía no hay ninguno. */
+const BASE_DEL_COMANDO = 'braille_pruebas_comando';
 const SERVIDORES_LOCALES = ['localhost', '127.0.0.1', '[::1]'];
 
 /**
- * Usa dos bases aparte de la de desarrollo, en el mismo servidor. Las crea si faltan y les aplica las
+ * Usa tres bases aparte de la de desarrollo, en el mismo servidor. Las crea si faltan y les aplica las
  * migraciones pendientes. No borra nada: las bases quedan para la próxima vez.
  */
 export default async function preparar(proyecto: TestProject): Promise<void> {
@@ -34,9 +37,8 @@ export default async function preparar(proyecto: TestProject): Promise<void> {
   }
 
   proyecto.provide('urlBaseDePruebas', await prepararBase(url, BASE_DE_PRUEBAS));
-  const urlDeLaApi = await prepararBase(url, BASE_DE_LA_API);
-  await conBase(urlDeLaApi, cargarDatosIniciales);
-  proyecto.provide('urlBaseDePruebasApi', urlDeLaApi);
+  proyecto.provide('urlBaseDePruebasApi', await prepararConCatalogo(url, BASE_DE_LA_API));
+  proyecto.provide('urlBaseDePruebasComando', await prepararConCatalogo(url, BASE_DEL_COMANDO));
 }
 
 async function prepararBase(servidor: URL, nombre: string): Promise<string> {
@@ -53,6 +55,12 @@ async function prepararBase(servidor: URL, nombre: string): Promise<string> {
     stdio: 'pipe',
   });
   return url.href;
+}
+
+async function prepararConCatalogo(servidor: URL, nombre: string): Promise<string> {
+  const url = await prepararBase(servidor, nombre);
+  await conBase(url, cargarDatosIniciales);
+  return url;
 }
 
 async function conBase(url: string, trabajo: (db: PrismaClient) => Promise<void>): Promise<void> {

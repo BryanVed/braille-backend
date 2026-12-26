@@ -3,6 +3,7 @@ import { ROLES } from '../../src/carga-inicial/catalogo.js';
 import type { Prisma, PrismaClient } from '../../src/generated/prisma/client.js';
 import { SesionesService } from '../../src/identidad/sesiones.service.js';
 import type { PrismaService } from '../../src/prisma/prisma.service.js';
+import { enCarrera } from './soporte/carrera.js';
 import { conectar, ejecutar, insertar, probarCasos, sinGuardar } from './soporte/casos.js';
 import { ADMINISTRADOR, ESTUDIANTE, PERSONAS, TUTOR, id, usuario } from './soporte/datos.js';
 
@@ -345,46 +346,6 @@ describe('Sesiones de acceso simultáneas', () => {
 
   const guardada = (sesion: string) => db.sesionAcceso.findUnique({ where: { id: sesion } });
 
-  /**
-   * Corre `primera` y, sin confirmarla, lanza `segunda` en otra conexión. Confirma cuando PostgreSQL
-   * informa que esa conexión espera a la primera. Si no llega a esperar, falla: el plazo lo ponen las
-   * transacciones, que Prisma cancela a los 5 segundos.
-   */
-  async function enCarrera<T>(
-    primera: (tx: Tx) => Promise<unknown>,
-    segunda: (tx: Tx) => Promise<T>,
-  ): Promise<T> {
-    let pendiente: Promise<T> | undefined;
-    await db.$transaction(async (tx) => {
-      await primera(tx);
-      let conexion: number | undefined;
-      let termino = false;
-      pendiente = db.$transaction(async (otra) => {
-        conexion = await pid(otra);
-        return segunda(otra);
-      });
-      const marcar = () => (termino = true);
-      pendiente.then(marcar, marcar);
-
-      const bloquea = await pid(tx);
-      while (!(await espera(conexion, bloquea)))
-        if (termino) throw new Error('La segunda operación no esperó a la primera.');
-    });
-    return pendiente!;
-  }
-
-  async function pid(tx: Tx): Promise<number> {
-    const [conexion] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
-    return conexion!.pid;
-  }
-
-  /** Dice si la conexión `quien` espera un bloqueo de `aQuien`. */
-  async function espera(quien: number | undefined, aQuien: number): Promise<boolean> {
-    const [r] = await db.$queryRaw<{ si: boolean }[]>`
-      SELECT coalesce(${aQuien}::int = ANY (pg_blocking_pids(${quien ?? 0}::int)), false) AS si`;
-    return r!.si;
-  }
-
   it('la limpieza omite, sin esperar, la sesión que se está renovando', async () => {
     const { id: sesion } = await guardarSesion();
 
@@ -400,6 +361,7 @@ describe('Sesiones de acceso simultáneas', () => {
     const { id: sesion } = await guardarSesion();
 
     const renovada = await enCarrera(
+      db,
       (tx) => sesiones.borrarVencidas(en('11:00:00'), tx),
       (tx) => sesiones.registrarActividad(sesion, en('10:59:59'), tx),
     );
@@ -412,6 +374,7 @@ describe('Sesiones de acceso simultáneas', () => {
     const { id: sesion, token } = await guardarSesion();
 
     const renovada = await enCarrera(
+      db,
       (tx) => sesiones.cerrar(token, tx),
       (tx) => sesiones.registrarActividad(sesion, en('10:30:00'), tx),
     );
@@ -426,6 +389,7 @@ describe('Sesiones de acceso simultáneas', () => {
     let escrita: string | undefined;
 
     const segunda = await enCarrera(
+      db,
       async (tx) => {
         primera = await sesiones.registrarActividad(sesion, en('10:01:00'), tx);
         escrita = await version(tx, sesion);

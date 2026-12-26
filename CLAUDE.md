@@ -27,7 +27,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   sesión), RF-43 (registro del tutor con aprobación), RF-45 (sesión guiada), RF-51 (consentimiento),
   RF-52 (eliminar o anonimizar una cuenta) y RF-56 (acceso del tutor y del administrador, recuperación
   y creación directa de tutores). Los contenidos salen de RF-08 (series) y de la tabla
-  del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29 y la carga inicial de RF-08.
+  del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29, la carga inicial de RF-08 y,
+  de RF-56, la validación de entradas y el primer administrador.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
@@ -35,8 +36,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de errores,
   OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de datos y el
-  módulo `identidad`: sesiones de acceso, control por rol y las operaciones de consultar, renovar y salir.
-  Todavía no hay forma de entrar (RF-56).
+  módulo `identidad`: sesiones de acceso, control por rol, las operaciones de consultar, renovar y salir, y
+  el comando del primer administrador. Todavía no hay forma de entrar (RF-56).
 - Los PR de esta etapa llevan la etiqueta **`prototipo`** en GitHub (también en `braille-frontend`);
   los de la versión final no la llevan. Las ramas siguen el flujo de la sección Git.
 
@@ -44,7 +45,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 
 Node.js ≥ 22.13 · pnpm 10.28 · TypeScript 6 (ESM, `module: nodenext`) · NestJS 12 con adaptador
 Fastify 5 · Prisma 7 con `@prisma/adapter-pg` · PostgreSQL 17 · Zod 4 (configuración
-y entradas de la API) · OpenAPI con `@nestjs/swagger` · Vitest 4 · oxlint · Prettier · Docker · Railway.
+y entradas de la API) · Argon2id con `@node-rs/argon2` · OpenAPI con `@nestjs/swagger` · Vitest 4 · oxlint · Prettier · Docker · Railway.
 
 ## Estructura actual
 
@@ -60,7 +61,8 @@ src/
 ├── version.ts              VERSION_API (subirla junto con package.json)
 ├── config/                 configuracion.ts (Zod), módulo global y su prueba (configuracion.spec.ts)
 ├── comun/                  FiltroProblemDetails, ValidacionPipe, AdaptadorFastify, roles y acceso.ts
-├── identidad/              Sesiones de acceso, su cookie, ControlDeAcceso y /v1/sesion-acceso (ADR-0021)
+├── identidad/              Sesiones de acceso, su cookie, ControlDeAcceso y /v1/sesion-acceso (ADR-0021);
+│                           credenciales.ts y el comando crear-administrador.ts
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
@@ -91,6 +93,7 @@ Dockerfile                  Imagen de producción: migrate deploy, carga inicial
 | `pnpm db:migrar --name <nombre>`               | Crea y aplica una migración en desarrollo                         |
 | `pnpm db:desplegar`                            | Aplica migraciones pendientes (CI y producción)                   |
 | `pnpm db:cargar`                               | Compila y carga los datos iniciales; se puede repetir             |
+| `pnpm administrador:crear`                     | Compila y crea el primer administrador, en una terminal           |
 | `pnpm openapi:exportar`                        | Compila y regenera `openapi.json`                                 |
 
 El CI (`.github/workflows/ci.yml`) corre, en este orden: `format:check`, `lint`, `typecheck`,
@@ -117,7 +120,7 @@ por coma, sin barra final, ruta ni comodines; por defecto `http://localhost:5173
 - La base de datos se usa solo a través de `PrismaService` (`src/prisma/`).
 - La configuración se lee solo desde `src/config/configuracion.ts`, validada con Zod; no leer
   `process.env` en otro lugar (excepción actual: `main.ts`, `cargar-datos.ts`,
-  `exportar-openapi.ts` y `prisma.config.ts` cargan `.env` o ponen un valor por defecto).
+  `crear-administrador.ts`, `exportar-openapi.ts` y `prisma.config.ts` cargan `.env` o ponen un valor por defecto).
 - Todas las rutas van bajo `/v1`. Un cambio incompatible va en `/v2`, no sobre `/v1`.
 
 ## Acceso y roles (ADR-0021, RF-29)
@@ -188,15 +191,17 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 
 ## Pruebas
 
-- Unitarias junto al código (`*.spec.ts`): la configuración, el catálogo de la carga inicial y el
-  orden entre módulos.
+- Unitarias junto al código (`*.spec.ts`): la configuración, el catálogo de la carga inicial, el
+  orden entre módulos y, en `identidad`, las credenciales, la terminal y el comando del administrador.
 - E2E en `test/`: la app completa con `app.inject` de Fastify y `PrismaService` reemplazado por un
   doble (no se usa Supertest ni una base real).
 - Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un
   PostgreSQL local, en `braille_pruebas`, que tiene el catálogo vacío. Cada caso se revierte; solo guardan filas las de concurrencia, cuyo
   orden fijan los bloqueos y no una espera fija (`sesiones.bd-spec.ts`).
 - La API completa con base real (`acceso.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo cargado.
-  Guarda filas: cada prueba crea sus personas. `pnpm test:bd` crea las dos bases si faltan y no borra nada.
+  Guarda filas: cada prueba crea sus personas. `pnpm test:bd` crea las tres bases si faltan y no borra nada.
+- El comando del primer administrador (`primer-administrador.bd-spec.ts`) usa `braille_pruebas_comando`. Como
+  solo funciona sin administradores, cada prueba pasa antes a tutores los que dejaron las anteriores.
 - Nombres de las pruebas en español, describiendo el comportamiento.
 
 ## Convenciones de código
@@ -229,6 +234,12 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - Todo endpoint declara qué roles pueden usarlo. Solo son públicos la salud, entrar, salir, pedir y usar
   la recuperación de la contraseña, el autoregistro de adultos y el registro de tutor, con límite de
   frecuencia por origen. Hoy existen la salud y salir; el límite llega con la entrada (RF-56).
+- **Contraseñas** (`identidad/credenciales.ts`): `faltasDeContrasena` dice todo lo que falta y solo se usa al
+  crearlas, nunca al entrar. Regla decidida por Bryan Vera: de 8 a 128 caracteres, una mayúscula y un
+  símbolo. `crearHuella` y `coincide` normalizan el texto (NFC): no llamar a `@node-rs/argon2` en otro lugar.
+- El correo se guarda y se busca con `normalizarCorreo`.
+- **Primer administrador:** solo con el comando, que no recibe datos como argumentos. Se niega en producción
+  mientras `autorizacion-datos.ts` tenga el texto ficticio. Al cambiar el texto, cambiar también la versión.
 - Las cuentas de autoregistro no entran en la exportación de la investigación (RF-25).
 - No registrar datos personales en los logs.
 - Secretos solo en `.env` (no versionado), Railway y GitHub; `.env.example` sin valores reales.
