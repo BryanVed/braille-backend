@@ -345,15 +345,32 @@ describe('Entrada con PostgreSQL (RF-56, ADR-0021, sección 6)', () => {
       expect(await sirve(token)).toBe(true);
     });
 
-    it('si la base falla después de crear la sesión, responde 500 y no cambia nada', async () => {
+    it.each<[string, (correo: string) => void]>([
+      [
+        'de crear la sesión',
+        (correo) => {
+          const abrirDeVerdad = sesiones.abrir.bind(sesiones);
+          vi.spyOn(sesiones, 'abrir').mockImplementationOnce(async (tx, ...datos) => {
+            const nuevo = await abrirDeVerdad(tx, ...datos);
+            await tx.$executeRaw`SELECT ${correo}::uuid`;
+            return nuevo;
+          });
+        },
+      ],
+      [
+        'de cerrar la anterior',
+        (correo) => {
+          const cerrarDeVerdad = sesiones.cerrar.bind(sesiones);
+          vi.spyOn(sesiones, 'cerrar').mockImplementationOnce(async (...datos) => {
+            await cerrarDeVerdad(...datos);
+            throw new Error(`Falló ${correo}`);
+          });
+        },
+      ],
+    ])('si la base falla después %s, responde 500 y no cambia nada', async (_caso, preparar) => {
       const { id, correo } = await crearCuenta();
       const token = await abrir(correo);
-      const abrirDeVerdad = sesiones.abrir.bind(sesiones);
-      vi.spyOn(sesiones, 'abrir').mockImplementationOnce(async (tx, ...datos) => {
-        const nuevo = await abrirDeVerdad(tx, ...datos);
-        await tx.$executeRaw`SELECT ${correo}::uuid`;
-        return nuevo;
-      });
+      preparar(correo);
 
       const r = await entrar(correo, { token });
 

@@ -16,6 +16,17 @@
               }
             }
           },
+          "429": {
+            "description": "Hubo demasiadas peticiones o intentos. Dice cuánto esperar (Problem Details).",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que faltan.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "503": {
             "description": "La base de datos no responde (Problem Details)."
           }
@@ -27,6 +38,57 @@
       }
     },
     "/v1/sesion-acceso": {
+      "post": {
+        "description": "Para tutores y administradores. Cierra la sesión que tenía este navegador. La nueva viaja en la cookie, no en el cuerpo.",
+        "operationId": "SesionAccesoController_entrar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "La sesión quedó abierta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoSesionAcceso"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta un dato o no tiene el formato esperado (Problem Details)."
+          },
+          "401": {
+            "description": "El correo o la contraseña no son correctos. Responde igual si el correo no existe o si la cuenta no puede entrar (Problem Details)."
+          },
+          "403": {
+            "description": "La contraseña es correcta, pero la cuenta sigue pendiente de aprobación, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "429": {
+            "description": "Hubo demasiadas peticiones o intentos. Dice cuánto esperar (Problem Details).",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que faltan.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Entra con correo y contraseña",
+        "tags": [
+          "sesión de acceso"
+        ]
+      },
       "get": {
         "description": "No cuenta como actividad: el sitio puede consultarla solo.",
         "operationId": "SesionAccesoController_consultar",
@@ -66,6 +128,17 @@
           },
           "403": {
             "description": "La petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "429": {
+            "description": "Hubo demasiadas peticiones o intentos. Dice cuánto esperar (Problem Details).",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que faltan.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "summary": "Cierra la sesión de este navegador",
@@ -153,6 +226,27 @@
           "baseDeDatos",
           "version"
         ]
+      },
+      "DatosDeEntrada": {
+        "type": "object",
+        "properties": {
+          "correo": {
+            "type": "string",
+            "description": "No distingue mayúsculas ni los espacios alrededor.",
+            "example": "nombre@ejemplo.com"
+          },
+          "contrasena": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Tal como se escribió, con sus espacios. Admite hasta 128 caracteres.",
+            "format": "password"
+          }
+        },
+        "required": [
+          "correo",
+          "contrasena"
+        ],
+        "additionalProperties": false
       },
       "PersonaDeLaSesion": {
         "type": "object",
