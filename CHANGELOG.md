@@ -7,6 +7,9 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- `pnpm administrador:crear`: comando de consola que crea el primer administrador con su autorización de datos (RF-56, RNF-05, ADR-0021). La contraseña no se muestra ni se recibe como argumento. Se detiene si ya hay un administrador y, en producción, mientras el texto de la autorización sea ficticio.
+- Contraseñas con Argon2id (`@node-rs/argon2` 2.2.2): de 8 a 128 caracteres, con al menos una mayúscula y un símbolo. Solo se guarda la huella (RNF-06).
+- `pnpm test:bd` usa otra base local, `braille_pruebas_comando`, que crea si falta.
 - Control por rol en todas las operaciones (RF-29, RN-01, ADR-0021): cada una declara `@Roles` o `@Publica`, y la que no declara queda cerrada. Los roles se leen de la base en cada petición.
 - `GET /v1/sesion-acceso`, `POST /v1/sesion-acceso/renovacion` y `DELETE /v1/sesion-acceso`: consultar la sesión y cuánto le queda, renovarla y salir. La cookie es `__Host-sesion_acceso`. Todavía no hay forma de entrar (RF-56).
 - `Cache-Control: no-store` en toda operación que exige sesión.

@@ -1,0 +1,48 @@
+import type { Prisma, PrismaClient } from '../../../src/generated/prisma/client.js';
+
+type Tx = Prisma.TransactionClient;
+
+/**
+ * Corre `primera` y, sin confirmarla, lanza `segunda` en otra conexión. Confirma cuando PostgreSQL
+ * informa que esa conexión espera a la primera. Si no llega a esperar, falla: el plazo lo ponen las
+ * transacciones, que Prisma cancela a los 5 segundos.
+ */
+export async function enCarrera<T>(
+  db: PrismaClient,
+  primera: (tx: Tx) => Promise<unknown>,
+  segunda: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  let pendiente: Promise<T> | undefined;
+  await db.$transaction(async (tx) => {
+    await primera(tx);
+    let conexion: number | undefined;
+    let termino = false;
+    pendiente = db.$transaction(async (otra) => {
+      conexion = await pid(otra);
+      return segunda(otra);
+    });
+    const marcar = () => (termino = true);
+    pendiente.then(marcar, marcar);
+
+    const bloquea = await pid(tx);
+    while (!(await espera(db, conexion, bloquea)))
+      if (termino) throw new Error('La segunda operación no esperó a la primera.');
+  });
+  return pendiente!;
+}
+
+async function pid(tx: Tx): Promise<number> {
+  const [conexion] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+  return conexion!.pid;
+}
+
+/** Dice si la conexión `quien` espera un bloqueo de `aQuien`. */
+async function espera(
+  db: PrismaClient,
+  quien: number | undefined,
+  aQuien: number,
+): Promise<boolean> {
+  const [r] = await db.$queryRaw<{ si: boolean }[]>`
+    SELECT coalesce(${aQuien}::int = ANY (pg_blocking_pids(${quien ?? 0}::int)), false) AS si`;
+  return r!.si;
+}
