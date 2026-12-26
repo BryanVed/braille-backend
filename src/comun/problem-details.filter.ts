@@ -89,10 +89,12 @@ function rutaSinConsulta({ url }: FastifyRequest): string {
   return url.split(/[?#]/, 1)[0] ?? '';
 }
 
-/** Nest responde "Cannot GET /ruta" a las rutas inexistentes; se reemplaza por un texto en español. */
+/** Textos que Nest escribe en inglés: una ruta inexistente y una petición de otro origen. */
 function traducir(mensaje: string, solicitud: FastifyRequest): string {
   if (mensaje.startsWith(`Cannot ${solicitud.method} `))
     return `No existe la ruta ${solicitud.method} ${rutaSinConsulta(solicitud)}`;
+  if (mensaje.startsWith('Cross-origin request detected'))
+    return 'La petición viene de un sitio no autorizado. Abra el sitio oficial y repita la acción desde allí.';
   return mensaje;
 }
 

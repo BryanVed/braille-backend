@@ -16,6 +16,7 @@ import {
 import type { ExecutionContext } from '@nestjs/common';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { z } from 'zod';
+import { Publica } from '../src/comun/acceso.js';
 import { crearApp } from './soporte/crear-app.js';
 import { entradasSinEsquema } from './soporte/entradas-sin-esquema.js';
 
@@ -42,6 +43,7 @@ const recibido: unknown[] = [];
 
 @Controller('prueba')
 class ControladorDePrueba {
+  @Publica()
   @Post(':id')
   crear(
     @Param('id', { schema: esquemaId }) id: string,
@@ -54,21 +56,25 @@ class ControladorDePrueba {
 
 @Controller('sin-esquema')
 class ControladorSinEsquema {
+  @Publica()
   @Post('cuerpo')
   cuerpo(@Body() cuerpo: unknown): void {
     recibido.push(cuerpo);
   }
 
+  @Publica()
   @Get('consulta')
   consulta(@Query('orden') orden: string): void {
     recibido.push(orden);
   }
 
+  @Publica()
   @Get('ruta/:id')
   ruta(@Param('id') id: string): void {
     recibido.push(id);
   }
 
+  @Publica()
   @Post('completa')
   completa(@Req() peticion: unknown, @RawBody() crudo: unknown): void {
     recibido.push(peticion, crudo);
@@ -83,16 +89,19 @@ const CuerpoCompleto = createParamDecorator(
 /** Tienen esquema, pero dejan pasar datos que el contrato no nombra o leen la petición por otro lado. */
 @Controller('abiertas')
 class ControladorConEntradasAbiertas {
+  @Publica()
   @Post('parcial')
   parcial(@Body('nombre', { schema: z.string() }) nombre: string): void {
     recibido.push(nombre);
   }
 
+  @Publica()
   @Post('no-estricta')
   noEstricta(@Body({ schema: z.object({ nombre: z.string() }) }) cuerpo: unknown): void {
     recibido.push(cuerpo);
   }
 
+  @Publica()
   @Post('interior')
   interior(
     @Body({ schema: z.strictObject({ lista: z.array(z.object({ a: z.string() })) }) })
@@ -101,11 +110,13 @@ class ControladorConEntradasAbiertas {
     recibido.push(cuerpo);
   }
 
+  @Publica()
   @Post('respuesta')
   respuesta(@Res({ passthrough: true }) respuesta: unknown): void {
     recibido.push(respuesta);
   }
 
+  @Publica()
   @Post('decorador')
   decorador(@CuerpoCompleto() cuerpo: unknown): void {
     recibido.push(cuerpo);
@@ -114,6 +125,7 @@ class ControladorConEntradasAbiertas {
 
 @Controller('mensajes')
 class ControladorDeMensajes {
+  @Publica()
   @Post()
   sinMensajePropio(
     @Body({ schema: z.strictObject({ edad: z.number() }) }) cuerpo: { edad: number },
@@ -121,6 +133,7 @@ class ControladorDeMensajes {
     recibido.push(cuerpo);
   }
 
+  @Publica()
   @Get(':numero')
   parametroSinMensaje(@Param('numero', { schema: z.number() }) numero: number): void {
     recibido.push(numero);
@@ -129,6 +142,7 @@ class ControladorDeMensajes {
 
 @Controller('fallas')
 class ControladorDeFallas {
+  @Publica()
   @Get('inesperada/:id')
   inesperada(): void {
     throw Object.assign(new TypeError('Ya existe ana@ejemplo.test'), {
@@ -138,11 +152,13 @@ class ControladorDeFallas {
     });
   }
 
+  @Publica()
   @Get('traza-falsa')
   trazaFalsa(): void {
     throw new Error('privado\n    at ana@ejemplo.test:1:2');
   }
 
+  @Publica()
   @Get('datos-en-tipo-y-codigo')
   datosEnTipoYCodigo(): void {
     throw Object.assign(new Error('privado'), {
@@ -151,6 +167,7 @@ class ControladorDeFallas {
     });
   }
 
+  @Publica()
   @Get('mensaje-cambiado')
   mensajeCambiado(): void {
     const error = new Error('privado\n    at ana@ejemplo.test:1:2');
@@ -160,16 +177,19 @@ class ControladorDeFallas {
     throw error;
   }
 
+  @Publica()
   @Get('generica')
   generica(): void {
     throw new HttpException('Corrija el nombre.', 400);
   }
 
+  @Publica()
   @Get('lista')
   lista(): void {
     throw new BadRequestException({ message: [{ valor: 'ana@ejemplo.test' }] });
   }
 
+  @Publica()
   @Get('interna')
   interna(): void {
     throw new InternalServerErrorException('db:5432');

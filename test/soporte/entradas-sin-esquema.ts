@@ -1,7 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import { ROUTE_ARGS_METADATA, RouteParamtypes } from '@nestjs/common/internal';
-import { MetadataScanner, ModulesContainer } from '@nestjs/core';
 import { z } from 'zod';
+import { sesionDeLaPeticion } from '../../src/comun/acceso.js';
+import { operacionesDe } from './operaciones.js';
 
 const { BODY, QUERY, PARAM, HEADERS, IP, HOST, COOKIES, SIGNED_COOKIES } = RouteParamtypes;
 /** No traen el cuerpo, la consulta ni la ruta, así que no necesitan esquema. */
@@ -9,35 +10,32 @@ const SIN_ESQUEMA = [HEADERS, IP, HOST, COOKIES, SIGNED_COOKIES];
 
 interface Parametro {
   data?: unknown;
+  /** Solo la tienen los decoradores propios. */
+  factory?: unknown;
   schema?: unknown;
 }
 
 /**
  * Parámetros de todas las operaciones de la API que podrían recibir datos sin validar (ADR-0023).
- * Solo admite lo que conoce: un decorador propio, `@Res` o `@Req` también aparecen, porque desde
- * ellos se puede leer la petición completa.
+ * Solo admite lo que conoce: `@Res`, `@Req` o un decorador propio también aparecen, porque desde
+ * ellos se puede leer la petición completa. El único propio que admite es `@SesionActual()`.
  */
 export function entradasSinEsquema(app: INestApplication): string[] {
-  const metodosDe = new MetadataScanner();
-  const faltantes: string[] = [];
-  for (const modulo of app.get(ModulesContainer).values()) {
-    for (const { metatype } of modulo.controllers.values()) {
-      if (typeof metatype !== 'function') continue;
-      for (const metodo of metodosDe.getAllMethodNames(metatype.prototype as object)) {
-        const parametros = (Reflect.getMetadata(ROUTE_ARGS_METADATA, metatype, metodo) ??
-          {}) as Record<string, Parametro>;
-        for (const [clave, parametro] of Object.entries(parametros)) {
-          const tipo = Number(clave.split(':')[0]) as RouteParamtypes;
-          if (SIN_ESQUEMA.includes(tipo) || estaValidado(tipo, parametro)) continue;
-          faltantes.push(
-            `${metatype.name}.${metodo}: ${RouteParamtypes[tipo] ?? 'decorador propio'}`,
-          );
-        }
-      }
-    }
-  }
-  return faltantes;
+  return operacionesDe(app).flatMap(({ nombre, controlador, metodo }) => {
+    const parametros = (Reflect.getMetadata(ROUTE_ARGS_METADATA, controlador, metodo) ??
+      {}) as Record<string, Parametro>;
+    return Object.entries(parametros).flatMap(([clave, parametro]) => {
+      const tipo = Number(clave.split(':')[0]) as RouteParamtypes;
+      if (SIN_ESQUEMA.includes(tipo) || esLaSesion(parametro) || estaValidado(tipo, parametro))
+        return [];
+      return [`${nombre}: ${RouteParamtypes[tipo] ?? 'decorador propio'}`];
+    });
+  });
 }
+
+/** Se reconoce por su función, no por el tipo: otro decorador propio no pasa. */
+const esLaSesion = ({ factory, data }: Parametro): boolean =>
+  factory === sesionDeLaPeticion && data === undefined;
 
 function estaValidado(tipo: RouteParamtypes, { data, schema }: Parametro): boolean {
   if (!(schema instanceof z.ZodType)) return false;

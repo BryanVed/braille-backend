@@ -25,6 +25,88 @@
           "salud"
         ]
       }
+    },
+    "/v1/sesion-acceso": {
+      "get": {
+        "description": "No cuenta como actividad: el sitio puede consultarla solo.",
+        "operationId": "SesionAccesoController_consultar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoSesionAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Dice de quién es la sesión y cuánto le queda",
+        "tags": [
+          "sesión de acceso"
+        ]
+      },
+      "delete": {
+        "description": "Responde igual si la sesión ya había vencido.",
+        "operationId": "SesionAccesoController_salir",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "La sesión quedó cerrada y la cookie, borrada."
+          },
+          "403": {
+            "description": "La petición viene de un sitio no autorizado (Problem Details)."
+          }
+        },
+        "summary": "Cierra la sesión de este navegador",
+        "tags": [
+          "sesión de acceso"
+        ]
+      }
+    },
+    "/v1/sesion-acceso/renovacion": {
+      "post": {
+        "description": "No pasa del límite total de 24 horas desde la entrada.",
+        "operationId": "SesionAccesoController_renovar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoSesionAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La petición viene de un sitio no autorizado (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Extiende la sesión por actividad de la persona",
+        "tags": [
+          "sesión de acceso"
+        ]
+      }
     }
   },
   "info": {
@@ -36,6 +118,13 @@
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-sesion_acceso"
+      }
+    },
     "schemas": {
       "EstadoSalud": {
         "type": "object",
@@ -63,6 +152,59 @@
           "estado",
           "baseDeDatos",
           "version"
+        ]
+      },
+      "PersonaDeLaSesion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ana"
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
+        ]
+      },
+      "EstadoSesionAcceso": {
+        "type": "object",
+        "properties": {
+          "usuario": {
+            "$ref": "#/components/schemas/PersonaDeLaSesion"
+          },
+          "roles": {
+            "type": "array",
+            "description": "Los que permite la credencial con la que entró.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ESTUDIANTE",
+                "TUTOR",
+                "ADMINISTRADOR"
+              ]
+            }
+          },
+          "segundosParaInactividad": {
+            "type": "integer",
+            "example": 3600,
+            "description": "Segundos que quedan sin actividad. Se puede extender, hasta el límite total."
+          },
+          "segundosParaLimite": {
+            "type": "integer",
+            "example": 86400,
+            "description": "Segundos que quedan hasta tener que entrar otra vez. No se puede extender."
+          }
+        },
+        "required": [
+          "usuario",
+          "roles",
+          "segundosParaInactividad",
+          "segundosParaLimite"
         ]
       }
     }

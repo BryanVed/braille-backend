@@ -47,12 +47,17 @@ describe('API (e2e)', () => {
       headers: { origin: 'http://localhost:5173' },
     });
     expect(r.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(r.headers['access-control-allow-credentials']).toBe('true');
   });
 
   it('publica el contrato OpenAPI en /docs-json', async () => {
     app = await crearApp();
     const r = await app.inject({ method: 'GET', url: '/docs-json' });
     expect(r.statusCode).toBe(200);
-    expect(Object.keys(r.json().paths)).toContain('/v1/salud');
+    expect(Object.keys(r.json().paths)).toEqual([
+      '/v1/salud',
+      '/v1/sesion-acceso',
+      '/v1/sesion-acceso/renovacion',
+    ]);
   });
 });

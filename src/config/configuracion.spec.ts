@@ -22,6 +22,22 @@ describe('cargarConfiguracion', () => {
     expect(config.origenesWeb).toEqual(['https://braille.up.railway.app', 'http://localhost:5173']);
   });
 
+  it.each([
+    '',
+    ' , ',
+    '*',
+    'https://*.ejemplo.test',
+    'https://sitio.ejemplo.test/',
+    'https://sitio.ejemplo.test/practica',
+    'https://sitio.ejemplo.test?a=1',
+    'sitio.ejemplo.test',
+    'http://localhost:5173, https://sitio.ejemplo.test/',
+  ])('rechaza ORIGENES_WEB con %s y dice cómo corregirlo', (origenes) => {
+    expect(() => cargarConfiguracion({ ...base, ORIGENES_WEB: origenes })).toThrow(
+      /ORIGENES_WEB: escriba cada origen completo, sin barra final, ruta ni comodines/,
+    );
+  });
+
   it('explica qué falta si no hay DATABASE_URL', () => {
     expect(() => cargarConfiguracion({})).toThrow(/DATABASE_URL/);
   });

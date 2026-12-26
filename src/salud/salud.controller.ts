@@ -6,6 +6,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Publica } from '../comun/acceso.js';
 import { VERSION_API } from '../version.js';
 import { SaludService } from './salud.service.js';
 
@@ -26,6 +27,7 @@ export class SaludController {
   constructor(private readonly salud: SaludService) {}
 
   @Get()
+  @Publica()
   @ApiOperation({ summary: 'Comprueba que la API y la base de datos responden' })
   @ApiOkResponse({ type: EstadoSalud })
   @ApiServiceUnavailableResponse({ description: 'La base de datos no responde (Problem Details).' })
