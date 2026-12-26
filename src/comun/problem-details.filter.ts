@@ -7,6 +7,7 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { LimiteAlcanzado } from './limite.js';
 import { EntradaInvalida, type ErrorDeCampo } from './validacion.pipe.js';
 
 /** Cuerpo de error según RFC 9457 (Problem Details for HTTP APIs). */
@@ -77,6 +78,8 @@ export function responderError(
       typeof contenido === 'string' ? contenido : (contenido as { message?: unknown }).message;
     if (typeof mensaje === 'string') cuerpo.detail = traducir(mensaje, solicitud);
   }
+  if (excepcion instanceof LimiteAlcanzado)
+    void respuesta.header('retry-after', String(excepcion.segundos));
 
   void respuesta
     .status(status)

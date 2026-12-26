@@ -19,6 +19,7 @@ export function configurarApp(app: NestFastifyApplication, config: Configuracion
     origin: config.origenesWeb,
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'DELETE'],
+    exposedHeaders: ['Retry-After'],
   });
   app.enableCsrfProtection({ trustedOrigins: config.origenesWeb });
 

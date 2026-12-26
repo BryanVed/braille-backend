@@ -20,7 +20,7 @@ interface Opciones {
   consultas?: string[];
 }
 
-/** Levanta la API completa con Fastify. Sin `base`, la base de datos es simulada y no tiene sesiones. */
+/** Levanta la API completa con Fastify. Sin `base`, la base de datos es simulada y no tiene cuentas ni sesiones. */
 export async function crearApp({
   baseResponde = true,
   controladores = [],
@@ -55,6 +55,7 @@ export async function crearApp({
       base ?? {
         $queryRaw: responder('$queryRaw', [1]),
         $disconnect: () => Promise.resolve(),
+        usuario: { findUnique: responder('usuario', null) },
         sesionAcceso: {
           findUnique: responder('findUnique', null),
           updateMany: responder('updateMany', { count: 0 }),
