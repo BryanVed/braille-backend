@@ -192,7 +192,7 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 ## Pruebas
 
 - Unitarias junto al código (`*.spec.ts`): la configuración, el catálogo de la carga inicial, el
-  orden entre módulos y, en `identidad`, las credenciales, la terminal y el comando del administrador.
+  orden entre módulos, los contadores y, en `identidad`, los límites, las credenciales, la terminal y el comando del administrador.
 - E2E en `test/`: la app completa con `app.inject` de Fastify y `PrismaService` reemplazado por un
   doble (no se usa Supertest ni una base real).
 - Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un

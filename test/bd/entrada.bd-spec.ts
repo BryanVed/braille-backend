@@ -290,6 +290,27 @@ describe('Entrada con PostgreSQL (RF-56, ADR-0021, sección 6)', () => {
       expect(estados).toEqual([401, 401, 401, 401, 201, 401, 401, 401, 401, 401, 429]);
     });
 
+    it('después de 5 fallos, la contraseña correcta recibe el mismo 429, sin comprobarla', async () => {
+      const { id, correo } = await crearCuenta();
+      for (const contrasena of ['a', 'b', 'c', 'd', 'e']) await entrar(correo, { contrasena });
+      vi.mocked(verify).mockClear();
+
+      const r = await entrar(correo);
+
+      expect(r.statusCode).toBe(429);
+      expect(Number(r.headers['retry-after'])).toBeGreaterThan(890);
+      expect(verify).not.toHaveBeenCalled();
+      expect(await contarSesiones(id)).toBe(0);
+    });
+
+    it('las operaciones con una sesión abierta no cuentan en el límite de 120', async () => {
+      const token = await abrir((await crearCuenta()).correo);
+      const estados = new Set<number>();
+      for (let i = 0; i < 125; i++) estados.add((await consultar(token)).statusCode);
+
+      expect([...estados]).toEqual([200]);
+    });
+
     it('de 10 entradas erradas simultáneas, solo 5 se comprueban', async () => {
       const { correo } = await crearCuenta();
       const respuestas = await Promise.all(
@@ -445,6 +466,7 @@ describe('Entrada con PostgreSQL (RF-56, ADR-0021, sección 6)', () => {
       );
 
       expect(token).toMatch(/^[\w-]{43}$/);
+      secretos.add(token);
       expect(borradas).toBe(1);
       expect(await sirve(token)).toBe(false);
     });

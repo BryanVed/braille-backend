@@ -17,7 +17,7 @@
             }
           },
           "429": {
-            "description": "Hubo demasiadas peticiones o intentos. Dice cuánto esperar (Problem Details).",
+            "description": "Se alcanzó un límite de frecuencia. Dice cuánto esperar (Problem Details).",
             "headers": {
               "Retry-After": {
                 "description": "Segundos que faltan.",
@@ -73,7 +73,7 @@
             "description": "La contraseña es correcta, pero la cuenta sigue pendiente de aprobación, o la petición viene de un sitio no autorizado (Problem Details)."
           },
           "429": {
-            "description": "Hubo demasiadas peticiones o intentos. Dice cuánto esperar (Problem Details).",
+            "description": "Se alcanzó un límite de frecuencia. Dice cuánto esperar (Problem Details).",
             "headers": {
               "Retry-After": {
                 "description": "Segundos que faltan.",
@@ -130,7 +130,7 @@
             "description": "La petición viene de un sitio no autorizado (Problem Details)."
           },
           "429": {
-            "description": "Hubo demasiadas peticiones o intentos. Dice cuánto esperar (Problem Details).",
+            "description": "Se alcanzó un límite de frecuencia. Dice cuánto esperar (Problem Details).",
             "headers": {
               "Retry-After": {
                 "description": "Segundos que faltan.",
@@ -232,7 +232,7 @@
         "properties": {
           "correo": {
             "type": "string",
-            "description": "No distingue mayúsculas ni los espacios alrededor.",
+            "description": "Un correo de hasta 254 caracteres. No distingue mayúsculas ni los espacios alrededor.",
             "example": "nombre@ejemplo.com"
           },
           "contrasena": {

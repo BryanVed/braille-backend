@@ -35,7 +35,7 @@ export const Publica = (): MethodDecorator =>
   applyDecorators(
     SetMetadata(PUBLICA, true),
     ApiTooManyRequestsResponse({
-      description: 'Hubo demasiadas peticiones o intentos. Dice cuánto esperar (Problem Details).',
+      description: 'Se alcanzó un límite de frecuencia. Dice cuánto esperar (Problem Details).',
       headers: {
         'Retry-After': { description: 'Segundos que faltan.', schema: { type: 'integer' } },
       },

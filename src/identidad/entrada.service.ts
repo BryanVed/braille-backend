@@ -21,7 +21,8 @@ export const esquemaEntrada = z
         for (const falta of faltasDeCorreo(normalizarCorreo(texto))) contexto.addIssue(falta);
       })
       .meta({
-        description: 'No distingue mayúsculas ni los espacios alrededor.',
+        description:
+          'Un correo de hasta 254 caracteres. No distingue mayúsculas ni los espacios alrededor.',
         example: 'nombre@ejemplo.com',
       }),
     contrasena: z

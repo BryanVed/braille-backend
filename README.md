@@ -32,7 +32,7 @@ braille-backend/
 │  ├─ app.module.ts           Monolito modular: un módulo por dominio
 │  ├─ config/                 Variables de entorno validadas con Zod
 │  ├─ prisma/                 PrismaService (cliente compartido)
-│  ├─ comun/                  Errores Problem Details, validación de entradas y acceso
+│  ├─ comun/                  Errores Problem Details, validación de entradas, acceso y límites
 │  ├─ identidad/              Entrada, sesiones, control por rol, límites y primer administrador
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
