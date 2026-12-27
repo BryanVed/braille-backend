@@ -12,12 +12,10 @@ import { IdentidadService, type DatosDeEstudiante } from '../../src/identidad/id
 import { SesionesService } from '../../src/identidad/sesiones.service.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { crearApp } from '../soporte/crear-app.js';
-import { baseEn, enCarrera } from './soporte/carrera.js';
+import { baseEn, enCarrera, soloLaPrimeraVezEn } from './soporte/carrera.js';
 
 // La creación y la lista completas sobre `braille_pruebas_api`. Guarda filas: cada prueba crea sus
 // personas. Los datos inválidos y el 503 se prueban en `test/estudiantes.e2e-spec.ts`.
-type Tx = Prisma.TransactionClient;
-
 const ESTUDIANTES = '/v1/estudiantes';
 const NOMBRE = 'Persona Ficticia';
 const EDAD = 47;
@@ -353,9 +351,11 @@ describe('Cuentas de estudiantes con PostgreSQL (RF-27, RN-02, RN-04, RN-06, RN-
     it('caso 158: si dos creaciones obtienen el mismo, la segunda espera y toma otro', async () => {
       const repetido = await codigoLibre();
       vi.mocked(codigos.generar).mockReturnValueOnce(repetido).mockReturnValueOnce(repetido);
-      const crearCon = (base: PrismaService) =>
+      // De dos tutores: así la segunda espera por el código y no por la cuenta de quien crea.
+      const otroTutor = await guardarPersona(['TUTOR']);
+      const crearCon = (base: PrismaService, id = tutor) =>
         new GruposService(base, identidad).crearEstudiante(datosDe(), {
-          usuario: { id: tutor, nombre: 'Ana' },
+          usuario: { id, nombre: 'Ana' },
           roles: ['TUTOR'],
         } as SesionVigente);
       let primera: { id: string; codigo: string } | undefined;
@@ -363,32 +363,16 @@ describe('Cuentas de estudiantes con PostgreSQL (RF-27, RN-02, RN-04, RN-06, RN-
       const segunda = await enCarrera(
         db,
         async (tx) => void (primera = await crearCon(baseEn(tx))),
-        (tx) => crearCon(soloLaPrimeraVezEn(tx)),
+        (tx) => crearCon(soloLaPrimeraVezEn(db, tx), otroTutor),
       );
 
       expect(primera!.codigo).toBe(repetido);
       expect(segunda.codigo).not.toBe(repetido);
       for (const { id, codigo } of [primera!, segunda])
         expect((await cuentaDe(id)).codigoAccesoHash).toBe(codigos.huella(codigo));
-      expect(await huellasDe()).toEqual([2, 2, 2, 2, 2]);
+      expect(await huellasDe()).toEqual([1, 1, 1, 1, 1]);
+      expect(await huellasDe(otroTutor)).toEqual([1, 1, 1, 1, 1]);
     });
-
-    /**
-     * El primer intento corre en la transacción que controla `enCarrera`, y PostgreSQL la aborta. Los
-     * siguientes abren la suya, como en la API.
-     */
-    function soloLaPrimeraVezEn(tx: Tx): PrismaService {
-      const base = baseEn(tx);
-      let usada = false;
-      return new Proxy(db, {
-        get(real, nombre) {
-          const de = nombre === '$transaction' && !usada ? base : real;
-          if (nombre === '$transaction') usada = true;
-          const valor: unknown = Reflect.get(de, nombre);
-          return typeof valor === 'function' ? valor.bind(de) : valor;
-        },
-      });
-    }
 
     it('caso 158: por la API, cinco creaciones simultáneas quedan con códigos distintos', async () => {
       const repetido = await codigoLibre();

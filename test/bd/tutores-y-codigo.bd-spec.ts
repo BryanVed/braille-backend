@@ -13,7 +13,7 @@ import { IdentidadService } from '../../src/identidad/identidad.service.js';
 import { SesionesService } from '../../src/identidad/sesiones.service.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { crearApp } from '../soporte/crear-app.js';
-import { baseEn, enCarrera } from './soporte/carrera.js';
+import { baseEn, enCarrera, soloLaPrimeraVezEn } from './soporte/carrera.js';
 
 // Los vínculos, el código nuevo y la cuenta de prueba sobre `braille_pruebas_api`. Guarda filas: cada
 // prueba crea sus personas. Los datos inválidos se prueban en `test/tutores-y-codigo.e2e-spec.ts`.
@@ -428,8 +428,11 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
 
     it('caso 173: si sale el de otra cuenta o el que ya tenía, genera otro', async () => {
       await vincular();
+      await abrirSesion(estudiante, 'CODIGO');
       const deOtra = await codigoLibre();
-      await guardarPersona(['ESTUDIANTE'], { codigoAccesoHash: codigos.huella(deOtra) });
+      const otra = await guardarPersona(['ESTUDIANTE'], {
+        codigoAccesoHash: codigos.huella(deOtra),
+      });
       const actual = await codigoLibre();
       await db.usuario.update({
         where: { id: estudiante },
@@ -447,6 +450,11 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       expect(r.statusCode).toBe(200);
       expect(r.json()).toEqual({ codigo: libre });
       expect(codigos.generar).toHaveBeenCalledTimes(3);
+      expect(await cuentaDe()).toMatchObject({
+        codigoAccesoHash: codigos.huella(libre),
+        sesionesAcceso: [],
+      });
+      expect((await cuentaDe(otra)).codigoAccesoHash).toBe(codigos.huella(deOtra));
     });
 
     it('un registro previo todavía no lleva código', async () => {
@@ -498,6 +506,10 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       ['es un registro previo ajeno', registroPrevio],
       ['es el mismo tutor', () => Promise.resolve(tutor)],
     ];
+    const foto = async (id: string) => [
+      await db.usuario.findUnique({ where: { id } }),
+      await vinculosDe(id),
+    ];
     const noEncontrado = (instance: string) => ({
       type: 'about:blank',
       title: 'Recurso no encontrado',
@@ -510,35 +522,37 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       'si %s, un tutor recibe el mismo 404 en todas las operaciones',
       async (_caso, preparar) => {
         const id = await preparar();
-        const foto = async () => [
-          await db.usuario.findUnique({ where: { id } }),
-          await vinculosDe(id),
-        ];
-        const antes = await foto();
+        const antes = await foto(id);
 
-        const respuestas = [await pedirCodigo(deTutor, id), await terminar(deTutor, tutor, id)];
+        const respuestas = [
+          [`${id}/codigo`, await pedirCodigo(deTutor, id)],
+          [`${id}/tutores/${tutor}`, await terminar(deTutor, tutor, id)],
+        ] as const;
 
-        for (const r of respuestas) {
+        for (const [ruta, r] of respuestas) {
           expect(r.statusCode).toBe(404);
-          expect(r.json()).toEqual(noEncontrado(r.json().instance));
+          expect(r.json()).toEqual(noEncontrado(`${ESTUDIANTES}/${ruta}`));
           expect(r.headers['content-type']).toContain('application/problem+json');
         }
-        expect(await foto()).toEqual(antes);
+        expect(await foto(id)).toEqual(antes);
       },
     );
 
     it.each(inexistentes)('si %s, un administrador también', async (_caso, preparar) => {
       const id = await preparar();
-      const vinculos = await vinculosDe(id);
+      const antes = await foto(id);
 
       const respuestas = [
-        await pedirCodigo(deAdministrador, id),
-        await terminar(deAdministrador, tutor, id),
-        await asignar(tutor, id),
-      ];
+        [`${id}/codigo`, await pedirCodigo(deAdministrador, id)],
+        [`${id}/tutores/${tutor}`, await terminar(deAdministrador, tutor, id)],
+        [`${id}/tutores`, await asignar(tutor, id)],
+      ] as const;
 
-      for (const r of respuestas) expect(r.json()).toEqual(noEncontrado(r.json().instance));
-      expect(await vinculosDe(id)).toEqual(vinculos);
+      for (const [ruta, r] of respuestas) {
+        expect(r.statusCode).toBe(404);
+        expect(r.json()).toEqual(noEncontrado(`${ESTUDIANTES}/${ruta}`));
+      }
+      expect(await foto(id)).toEqual(antes);
     });
   });
 
@@ -549,6 +563,12 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       con(tx).regenerarCodigo(estudiante, sesionDe(tutor, 'TUTOR'));
     const terminarEn = (tx: Prisma.TransactionClient) =>
       con(tx).terminarVinculo(estudiante, tutor, sesionDe(administrador, 'ADMINISTRADOR'));
+
+    // Libres: uno ocupado abortaría la transacción que controla `enCarrera`.
+    beforeEach(async () => {
+      const [uno, otro] = [await codigoLibre(), await codigoLibre()];
+      vi.mocked(codigos.generar).mockReturnValueOnce(uno).mockReturnValueOnce(otro);
+    });
 
     it('caso 175: si el vínculo termina primero, el tutor recibe 404 y el código no cambia', async () => {
       await vincular();
@@ -597,6 +617,37 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
         // Falla si la que espera ya tiene la otra: dos operaciones así se bloquearían entre ellas.
         (tx) => tx.$queryRaw`SELECT id FROM "Usuario" WHERE id = ${mayor}::uuid FOR UPDATE NOWAIT`,
       );
+    });
+
+    it('casos 158 y 166: con el mismo código, elegir o no un tutor no las bloquea entre ellas', async () => {
+      vi.mocked(codigos.generar).mockReset();
+      const repetido = await codigoLibre();
+      vi.mocked(codigos.generar).mockReturnValueOnce(repetido).mockReturnValueOnce(repetido);
+      const identidad = app.get(IdentidadService, { strict: false });
+      const crear = (base: PrismaService, tutorId?: string) =>
+        new GruposService(base, identidad).crearEstudiante(
+          {
+            nombre: NOMBRE,
+            edad: 47,
+            autorizacion: { confirmada: true, version: AUTORIZACION_DATOS.version },
+            tutorId,
+          },
+          sesionDe(administrador, 'ADMINISTRADOR'),
+        );
+      let conTutor: { id: string; codigo: string } | undefined;
+
+      // La primera ya bloqueó las cuentas cuando empieza la segunda, y después guarda el mismo código.
+      const sinTutor = await enCarrera(
+        db,
+        (tx) => identidad.bloquear(tx, [administrador, tutor]),
+        (tx) => crear(soloLaPrimeraVezEn(db, tx)),
+        async (tx) => void (conTutor = await crear(baseEn(tx), tutor)),
+      );
+
+      expect(conTutor!.codigo).toBe(repetido);
+      expect(sinTutor.codigo).not.toBe(repetido);
+      expect(await tutoresDe(conTutor!.id)).toEqual([tutor]);
+      expect(await tutoresDe(sinTutor.id)).toEqual([]);
     });
 
     it('casos 168, 175 y 176: por la API, todo a la vez y sin interbloqueos', async () => {
@@ -688,7 +739,17 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
         creadoPorId: administrador,
         roles: [{ rol: { nombre: 'estudiante' }, asignadoPorId: administrador }],
         autorizaciones: [],
-        preferencia: { modoEscritura: 'FORMACION', orientacionBotones: 'PIZARRA' },
+        preferencia: {
+          modoNarracion: null,
+          modoEscritura: 'FORMACION',
+          orientacionBotones: 'PIZARRA',
+          tiempoCierreS: 3,
+          anunciarPunto: true,
+          altoContraste: false,
+          escalaTexto: 100,
+          celdaAmpliable: false,
+          mostrarLetraTinta: false,
+        },
         vinculosComoEstudiante: [],
         sesionesAcceso: [],
       });
@@ -736,7 +797,7 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
         await asignar(randomUUID(), id),
         await pedirCodigo(deAdministrador, id),
       ];
-      await terminar(deAdministrador, tutor, id);
+      expect((await terminar(deAdministrador, tutor, id)).statusCode).toBe(204);
 
       for (const r of rechazadas) {
         expect(r.statusCode).toBe(409);

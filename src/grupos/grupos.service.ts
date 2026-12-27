@@ -19,15 +19,14 @@ const NO_PUEDE_SER_TUTOR =
   'Esa persona no puede ser tutora de este estudiante. Elija a otra de la lista.';
 
 /** En minúsculas, como lo devuelve la base: así se puede comparar. */
-const crearCampoId = (siNoSirve: string) => z.uuid({ error: siNoSirve }).toLowerCase();
-
-export const campoEstudianteId = crearCampoId(NO_ENCONTRADO);
-export const campoTutorId = crearCampoId(NO_PUEDE_SER_TUTOR);
+export const campoId = z.uuid().toLowerCase();
+export const campoEstudianteId = z.uuid({ error: NO_ENCONTRADO }).toLowerCase();
+const campoTutorElegido = z.uuid({ error: NO_PUEDE_SER_TUTOR }).toLowerCase();
 
 export const esquemaEstudiante = z
   .strictObject({
     ...IdentidadService.camposDeEstudiante,
-    tutorId: campoTutorId
+    tutorId: campoTutorElegido
       .optional()
       .meta({ description: 'Solo lo envía un administrador. Sin él, la cuenta queda sin tutor.' }),
   })
@@ -35,7 +34,7 @@ export const esquemaEstudiante = z
 export type EstudiantePorCrear = z.infer<typeof esquemaEstudiante>;
 
 export const esquemaTutorPorAsignar = z
-  .strictObject({ tutorId: campoTutorId })
+  .strictObject({ tutorId: campoTutorElegido })
   .meta({ id: 'TutorPorAsignar' });
 export type TutorPorAsignar = z.infer<typeof esquemaTutorPorAsignar>;
 
@@ -80,11 +79,10 @@ export class GruposService {
     // Cada intento abre otra transacción: un código repetido deja la anterior sin efecto.
     return this.identidad.conCodigoNuevo((codigo) =>
       this.enTransaccion(async (tx) => {
-        if (elegido) {
-          // También quien crea la cuenta: guardarla bloquea su fila, y debe respetar el orden.
-          await this.identidad.bloquear(tx, [usuario.id, elegido]);
-          await this.exigirTutorActivo(tx, elegido);
-        }
+        // También quien crea la cuenta, porque guardarla bloquea su fila. Si se dejara para entonces, dos
+        // creaciones con el mismo código podrían esperarse entre ellas.
+        await this.identidad.bloquear(tx, elegido ? [usuario.id, elegido] : [usuario.id]);
+        if (elegido) await this.exigirTutorActivo(tx, elegido);
         const ahora = new Date();
         const autoria = { codigo, creadorId: usuario.id };
         const id = await this.identidad.crearEstudiante(tx, { ...datos, nombre }, autoria, ahora);

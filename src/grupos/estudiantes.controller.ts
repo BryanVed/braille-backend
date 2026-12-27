@@ -17,7 +17,7 @@ import { Roles, SesionActual, type SesionVigente } from '../comun/acceso.js';
 import type { DatosDeCuentaDePrueba } from '../identidad/identidad.service.js';
 import {
   campoEstudianteId,
-  campoTutorId,
+  campoId,
   esquemaCuentaDePrueba,
   esquemaEstudiante,
   esquemaTutorPorAsignar,
@@ -250,7 +250,7 @@ export class EstudiantesController {
   @ApiNotFoundResponse({ description: NO_ENCONTRADO })
   terminarVinculo(
     @Param('id', { schema: campoEstudianteId }) id: string,
-    @Param('tutorId', { schema: campoTutorId }) tutorId: string,
+    @Param('tutorId', { schema: campoId }) tutorId: string,
     @SesionActual() sesion: SesionVigente,
   ): Promise<void> {
     return this.grupos.terminarVinculo(id, tutorId, sesion);

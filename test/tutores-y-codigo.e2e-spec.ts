@@ -171,7 +171,7 @@ describe('Tutores, código nuevo y cuenta de prueba (RF-27, RF-29, RNF-06)', () 
       'DELETE',
       `${ESTUDIANTES}/${estudiante}/tutores/valor-raro`,
       undefined,
-      [falta('tutorId', NO_PUEDE_SER_TUTOR)],
+      [falta('tutorId', 'Revise este dato.')],
     ],
     [
       'falta el tutor',

@@ -137,13 +137,13 @@ administradores. Recibe `nombre` (o seudónimo), `edad` y `autorizacion`, igual 
 
 ## Tutores, código nuevo y cuenta de prueba
 
-| Operación                                       | Quién                              | Qué hace                                       |
-| ----------------------------------------------- | ---------------------------------- | ---------------------------------------------- |
-| `GET /v1/tutores`                               | Administrador                      | Lista los tutores que se pueden asignar        |
-| `POST /v1/estudiantes/{id}/tutores`             | Administrador                      | Asigna el `tutorId`. Los demás tutores siguen  |
-| `DELETE /v1/estudiantes/{id}/tutores/{tutorId}` | Ese mismo tutor o un administrador | Termina el vínculo. No borra nada              |
-| `POST /v1/estudiantes/{id}/codigo`              | Un tutor suyo o un administrador   | Da un código nuevo. El anterior deja de servir |
-| `POST /v1/estudiantes/cuentas-de-prueba`        | Administrador                      | Crea una cuenta ficticia, con solo un `nombre` |
+| Operación                                       | Quién                              | Qué hace                                              |
+| ----------------------------------------------- | ---------------------------------- | ----------------------------------------------------- |
+| `GET /v1/tutores`                               | Administrador                      | Lista los tutores que se pueden asignar               |
+| `POST /v1/estudiantes/{id}/tutores`             | Administrador                      | Asigna el `tutorId`. Los demás tutores siguen         |
+| `DELETE /v1/estudiantes/{id}/tutores/{tutorId}` | Ese mismo tutor o un administrador | Termina el vínculo. No borra nada                     |
+| `POST /v1/estudiantes/{id}/codigo`              | Un tutor suyo o un administrador   | Da un código nuevo y cierra las sesiones del anterior |
+| `POST /v1/estudiantes/cuentas-de-prueba`        | Administrador                      | Crea una cuenta ficticia, con solo un `nombre`        |
 
 - Un tutor recibe el mismo `404` si el estudiante no existe o no es suyo.
 - La cuenta de prueba no lleva tutor ni código, y se puede crear en producción con el texto ficticio.

@@ -259,7 +259,7 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   administrador. La respuesta nunca trae el enlace. En producción, el texto ficticio también responde `503`. El `409` sale de la restricción única
   del correo (`Usuario_correo_key`), no de una búsqueda: otro dato repetido sigue siendo `500`.
 - **Crear estudiantes** (`grupos.service.ts`): `grupos` abre la transacción y crea el vínculo; `identidad`
-  escribe la cuenta. Quien tiene los roles de tutor y administrador actúa como administrador. Los textos de
+  escribe la cuenta. Antes se bloquea la cuenta de quien crea, junto con la del tutor elegido. Quien tiene los roles de tutor y administrador actúa como administrador. Los textos de
   la autorización son dos, con versiones distintas: `AUTORIZACION_DATOS` (titular) y `AUTORIZACION_ACUDIENTE`.
 - **Operar sobre un estudiante** (`grupos.service.ts`): toda operación que cambie sus vínculos o su código empieza
   por `bloquearEstudiante`, dentro de la transacción. Bloquea las cuentas por `id` ascendente
@@ -269,7 +269,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   con el texto ficticio. `guardarCuenta` siempre guarda una autorización: no la usa.
 - **Código del estudiante** (`identidad/codigos.service.ts`, ADR-0024): la base guarda solo la huella HMAC, y el
   texto va únicamente en la respuesta que lo crea. La unicidad la decide `uq_usuario_codigo_acceso`: todo
-  lo que guarde un código va dentro de `conCodigoNuevo`, que repite la transacción completa con otro.
+  lo que guarde un código va dentro de `conCodigoNuevo`, que repite la transacción completa con otro. El índice no
+  rechaza el que la cuenta ya tenía: para eso está `CodigoSinCambio`.
 - **Contraseñas** (`identidad/credenciales.ts`): `faltasDeContrasena` dice todo lo que falta y solo se usa al
   crearlas, nunca al entrar. Regla decidida por Bryan Vera: de 8 a 128 caracteres, una mayúscula y un
   símbolo. `crearHuella` y `coincide` normalizan el texto (NFC): no llamar a `@node-rs/argon2` en otro lugar.

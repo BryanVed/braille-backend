@@ -44,6 +44,23 @@ export const baseEn = (tx: Tx): PrismaService =>
         : Reflect.get(cliente, nombre),
   }) as PrismaService;
 
+/**
+ * Para un servicio que repite su transacción si el código ya es de otra cuenta. El primer intento corre en la
+ * que controla `enCarrera`, y PostgreSQL la aborta. Los siguientes abren la suya, como en la API.
+ */
+export function soloLaPrimeraVezEn(db: PrismaService, tx: Tx): PrismaService {
+  const base = baseEn(tx);
+  let usada = false;
+  return new Proxy(db, {
+    get(real, nombre) {
+      const de = nombre === '$transaction' && !usada ? base : real;
+      if (nombre === '$transaction') usada = true;
+      const valor: unknown = Reflect.get(de, nombre);
+      return typeof valor === 'function' ? valor.bind(de) : valor;
+    },
+  });
+}
+
 async function pid(tx: Tx): Promise<number> {
   const [conexion] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
   return conexion!.pid;
