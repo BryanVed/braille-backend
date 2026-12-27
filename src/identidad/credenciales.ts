@@ -27,6 +27,18 @@ export function faltasDeCorreo(correo: string): string[] {
   return [];
 }
 
+/** El correo en una entrada de la API. Llega sin normalizar. */
+export const campoCorreo = z
+  .string({ error: 'Escriba su correo.' })
+  .superRefine((texto, contexto) => {
+    for (const falta of faltasDeCorreo(normalizarCorreo(texto))) contexto.addIssue(falta);
+  })
+  .meta({
+    description:
+      'Un correo de hasta 254 caracteres. No distingue mayúsculas ni los espacios alrededor.',
+    example: 'nombre@ejemplo.com',
+  });
+
 /** Una letra con tilde puede llegar como un carácter o como dos: así es siempre la misma. */
 export const normalizarContrasena = (texto: string): string => texto.normalize('NFC');
 

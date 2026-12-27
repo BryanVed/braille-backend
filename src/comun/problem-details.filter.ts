@@ -27,6 +27,7 @@ const TITULOS: Record<number, string> = {
   [HttpStatus.FORBIDDEN]: 'Sin permiso',
   [HttpStatus.NOT_FOUND]: 'Recurso no encontrado',
   [HttpStatus.CONFLICT]: 'Conflicto',
+  [HttpStatus.GONE]: 'Ya no disponible',
   [HttpStatus.PAYLOAD_TOO_LARGE]: 'Datos demasiado grandes',
   [HttpStatus.URI_TOO_LONG]: 'Dirección demasiado larga',
   [HttpStatus.UNSUPPORTED_MEDIA_TYPE]: 'Formato no admitido',

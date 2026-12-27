@@ -3,9 +3,9 @@ import { z } from 'zod';
 import type { SesionVigente } from '../comun/acceso.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  campoCorreo,
   coincide,
   faltaDeLargoMaximo,
-  faltasDeCorreo,
   HUELLA_DE_RELLENO,
   normalizarCorreo,
 } from './credenciales.js';
@@ -15,16 +15,7 @@ import { SesionesService } from './sesiones.service.js';
 /** Al entrar no se aplica la regla de creación de la contraseña: solo el largo que admite el sistema. */
 export const esquemaEntrada = z
   .strictObject({
-    correo: z
-      .string({ error: 'Escriba su correo.' })
-      .superRefine((texto, contexto) => {
-        for (const falta of faltasDeCorreo(normalizarCorreo(texto))) contexto.addIssue(falta);
-      })
-      .meta({
-        description:
-          'Un correo de hasta 254 caracteres. No distingue mayúsculas ni los espacios alrededor.',
-        example: 'nombre@ejemplo.com',
-      }),
+    correo: campoCorreo,
     contrasena: z
       .string({ error: 'Escriba su contraseña.' })
       .min(1, 'Escriba su contraseña.')

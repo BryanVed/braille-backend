@@ -180,6 +180,105 @@
           "sesión de acceso"
         ]
       }
+    },
+    "/v1/recuperacion-contrasena": {
+      "post": {
+        "description": "Para tutores y administradores. El enlace llega al correo de la cuenta y sirve una sola vez, durante 1 hora.",
+        "operationId": "RecuperacionController_solicitar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudDeRecuperacion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "La solicitud se recibió. Responde igual si el correo no tiene una cuenta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudRecibida"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta el correo o no tiene el formato esperado (Problem Details)."
+          },
+          "403": {
+            "description": "La petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "429": {
+            "description": "Se alcanzó un límite de frecuencia. Dice cuánto esperar (Problem Details).",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que faltan.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El envío de correos no está disponible (Problem Details)."
+          }
+        },
+        "summary": "Pide un enlace para crear una contraseña nueva",
+        "tags": [
+          "recuperación de la contraseña"
+        ]
+      }
+    },
+    "/v1/recuperacion-contrasena/cambio": {
+      "post": {
+        "description": "Cierra las sesiones abiertas con la contraseña anterior e invalida los demás enlaces de la cuenta. No abre una sesión: la persona entra después con la contraseña nueva.",
+        "operationId": "RecuperacionController_cambiar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioDeContrasena"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "La contraseña cambió."
+          },
+          "400": {
+            "description": "Falta un dato o la contraseña no cumple la regla. El enlace sigue sirviendo (Problem Details)."
+          },
+          "403": {
+            "description": "La petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "410": {
+            "description": "El enlace no existe, venció, ya se usó o su cuenta no puede usarlo. Responde igual en todos los casos (Problem Details)."
+          },
+          "429": {
+            "description": "Se alcanzó un límite de frecuencia. Dice cuánto esperar (Problem Details).",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que faltan.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Crea la contraseña nueva con el enlace del correo",
+        "tags": [
+          "recuperación de la contraseña"
+        ]
+      }
     }
   },
   "info": {
@@ -300,6 +399,52 @@
           "segundosParaInactividad",
           "segundosParaLimite"
         ]
+      },
+      "SolicitudDeRecuperacion": {
+        "type": "object",
+        "properties": {
+          "correo": {
+            "type": "string",
+            "description": "Un correo de hasta 254 caracteres. No distingue mayúsculas ni los espacios alrededor.",
+            "example": "nombre@ejemplo.com"
+          }
+        },
+        "required": [
+          "correo"
+        ],
+        "additionalProperties": false
+      },
+      "SolicitudRecibida": {
+        "type": "object",
+        "properties": {
+          "mensaje": {
+            "type": "string",
+            "example": "Si el correo está registrado, recibirá un enlace para crear una contraseña nueva. El enlace sirve una sola vez y tiene un tiempo límite."
+          }
+        },
+        "required": [
+          "mensaje"
+        ]
+      },
+      "CambioDeContrasena": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "description": "La parte del enlace que va después de «#»."
+          },
+          "contrasena": {
+            "type": "string",
+            "description": "De 8 a 128 caracteres, con al menos una mayúscula y un símbolo.",
+            "format": "password"
+          }
+        },
+        "required": [
+          "token",
+          "contrasena"
+        ],
+        "additionalProperties": false
       }
     }
   }
