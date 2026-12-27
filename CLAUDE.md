@@ -28,8 +28,9 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   guiada), RF-51 (consentimiento), RF-52 (eliminar o anonimizar una cuenta) y RF-56 (acceso del
   tutor y del administrador, recuperación y creación directa de tutores). Los contenidos salen de
   RF-08 (series) y de la tabla del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29,
-  la carga inicial de RF-08, RF-56, sin servicio de correo real, RF-27 y, de RF-51, el registro de
-  la autorización del titular y del acudiente. Todo sin pantallas.
+  la carga inicial de RF-08, RF-56, sin servicio de correo real, RF-27, de RF-51, el registro de
+  la autorización del titular y del acudiente y, de RF-31, los grupos sin estudiantes. Todo sin
+  pantallas.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
@@ -37,7 +38,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de
   errores, OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de
-  datos, el módulo `grupos` (estudiantes adultos y menores, sus tutores y su código) y el módulo
+  datos, el módulo `contenidos` (solo la metodología predeterminada), el módulo `grupos` (estudiantes
+  adultos y menores, sus tutores, su código y los grupos de cada tutor, sin estudiantes) y el módulo
   `identidad`: entrada con correo y contraseña, sesiones de acceso, control por rol, límites de
   intentos, recuperación de la contraseña, creación de tutores y administradores, y el comando del
   primer administrador. Falta el servicio de correo.
@@ -64,7 +66,8 @@ src/
 ├── carga-inicial/          Catálogo (roles, metodología, módulos y signos), su carga y sus pruebas
 ├── version.ts              VERSION_API (subirla junto con package.json)
 ├── config/                 configuracion.ts (Zod), módulo global y su prueba (configuracion.spec.ts)
-├── comun/                  FiltroProblemDetails, ValidacionPipe, AdaptadorFastify, roles, acceso.ts, limite.ts y fecha.ts
+├── comun/                  FiltroProblemDetails, ValidacionPipe, AdaptadorFastify, roles, acceso.ts, limite.ts, fecha.ts,
+│                           nombre.ts y dato-repetido.ts
 ├── identidad/              Sesiones de acceso, su cookie, ControlDeAcceso y /v1/sesion-acceso (ADR-0021);
 │                           entrada.service.ts, limites.service.ts, credenciales.ts y crear-administrador.ts;
 │                           recuperacion.service.ts, enlaces.service.ts, correo.service.ts y token.ts;
@@ -72,7 +75,9 @@ src/
 │                           identidad.service.ts (servicio público), codigos.service.ts,
 │                           seudonimo.ts y campos-de-cuenta.ts;
 │                           tutores.controller.ts, para /v1/tutores
-├── grupos/                 grupos.service.ts y /v1/estudiantes: vínculos entre tutores y estudiantes
+├── contenidos/             contenidos.service.ts (servicio público): metodología predeterminada
+├── grupos/                 grupos.service.ts y /v1/estudiantes: vínculos entre tutores y estudiantes;
+│                           grupos-de-tutor.service.ts y /v1/grupos
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
@@ -124,7 +129,7 @@ defecto en las demás), `PORT` (por defecto 3000) y `NODE_ENV`. Se validan en
 
 - **Monolito modular (ADR-0022):** un módulo NestJS por dominio, en un solo sentido:
   `identidad ← contenidos ← grupos ← progreso ← reportes`. Cada uno usa solo los que están a su
-  izquierda. Hoy existen `identidad` y `grupos`.
+  izquierda. Hoy existen `identidad`, `contenidos` y `grupos`.
 - De otro módulo se importan únicamente `<modulo>.module.ts` y `<modulo>.service.ts`, su servicio
   público. No se usan sus tablas ni `forwardRef`. `src/arquitectura.spec.ts` lo comprueba: una tabla
   o una carpeta nueva exige declarar allí su lugar.
@@ -196,6 +201,9 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - **Los `CHECK` y los índices únicos parciales no están en `schema.prisma`**: van en SQL dentro de la
   migración, porque Prisma no los expresa sin funciones en prueba. Para agregar uno:
   `pnpm db:migrar --name <cambio> --create-only`, escribirlo a mano y probarlo en `test/bd/`.
+- **Nombre de un grupo** (`uq_grupo_tutor_nombre`): es único por tutor, sin distinguir mayúsculas,
+  espacios de más ni la forma Unicode de una tilde. Decide el índice, no una búsqueda. Compara con la
+  intercalación `pg_c_utf8` (PostgreSQL 17), para no depender de la de la base.
 - Las enumeraciones van en mayúscula en el código y en minúscula en la base (`@map`).
 - La migración `modelo_v21` se detiene si el borrador anterior tenía datos: no los borra.
 - Todo cambio de esquema se hace con `pnpm db:migrar --name <cambio>` y se versiona la carpeta
@@ -220,7 +228,7 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   guardan filas las de concurrencia, cuyo orden fijan los bloqueos y no una espera fija
   (`sesiones.bd-spec.ts`).
 - La API completa con base real (`acceso`, `entrada`, `recuperacion`, `usuarios`, `estudiantes`,
-  `tutores-y-codigo` y `estudiantes-menores.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo
+  `tutores-y-codigo`, `estudiantes-menores` y `grupos.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo
   cargado. Guarda filas: cada prueba crea sus personas. `pnpm test:bd` crea las tres bases si faltan
   y no borra nada.
 - El comando del primer administrador (`primer-administrador.bd-spec.ts`) usa
@@ -292,6 +300,9 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   fecha de la firma se compara con el día en Bogotá (`diaEnBogota`), nunca con el del servidor.
   Falta renovar una autorización vencida (RN-14). En producción no vale una cuya versión empiece por
   `VERSION_FICTICIA`: la de todo texto ficticio empieza así.
+- **Grupos de un tutor** (`grupos-de-tutor.service.ts`): toda operación filtra por el dueño en la misma
+  sentencia, y el `404` de un grupo ajeno va antes que el `409` del nombre. Quien es tutor y
+  administrador usa solo los suyos.
 - **Lista de un tutor** (`propios`): sus dos consultas van en una transacción `RepeatableRead`. Si
   no, quien acaba de perder el vínculo podría recibir el nombre de un menor recién activado.
 - **Seudónimo del menor** (`identidad/seudonimo.ts`): sale al azar. El orden de los bloqueos es

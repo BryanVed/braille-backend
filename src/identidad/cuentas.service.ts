@@ -1,13 +1,14 @@
 import { ConflictException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { z } from 'zod';
+import { esDatoRepetido } from '../comun/dato-repetido.js';
 import { MINUTO } from '../comun/limite.js';
+import { crearCampoNombre } from '../comun/nombre.js';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { exigirTextoDefinitivo } from './autorizacion-datos.js';
-import { campoAutorizacion, crearCampoNombre } from './campos-de-cuenta.js';
+import { campoAutorizacion } from './campos-de-cuenta.js';
 import { CorreoService } from './correo.service.js';
 import { crearCampoCorreo, normalizarCorreo } from './credenciales.js';
-import { esDatoRepetido } from './dato-repetido.js';
 import { EnlacesService } from './enlaces.service.js';
 import { guardarCuenta } from './guardar-cuenta.js';
 

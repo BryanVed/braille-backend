@@ -3,6 +3,7 @@ import {
   asignacion,
   CONTENIDO,
   ESTUDIANTE,
+  grupo,
   GRUPO,
   id,
   metodologia,
@@ -13,6 +14,7 @@ import {
   OTRO_GRUPO,
   PERSONAS,
   simbolo,
+  usuario,
 } from './soporte/datos.js';
 
 describe('Metodologia', () => {
@@ -57,6 +59,46 @@ describe('Modulo', () => {
         nombre: 'módulo del núcleo sin metodología',
         rechaza: 'ck_modulo_propio',
         sentencia: modulo({ metodologia_id: null }),
+      },
+    ],
+  );
+});
+
+describe('Grupo (RF-31)', () => {
+  const OTRO_TUTOR = id(10);
+  const repetido = 'uq_grupo_tutor_nombre';
+  const conNombre = (nombre: string) => grupo({ nombre });
+  const antes = [conNombre('Niñez Á')];
+
+  probarCasos(
+    [...PERSONAS, ...CONTENIDO],
+    [
+      { nombre: 'mismo nombre', rechaza: repetido, antes, sentencia: conNombre('Niñez Á') },
+      {
+        nombre: 'cambian las mayúsculas, también la ñ y las tildes',
+        rechaza: repetido,
+        antes,
+        sentencia: conNombre('NIÑEZ á'),
+      },
+      {
+        nombre: 'cambian los espacios de alrededor y los interiores',
+        rechaza: repetido,
+        antes,
+        sentencia: conNombre(' Niñez \u00A0 \u2003Á  '),
+      },
+      {
+        nombre: 'la misma tilde escrita de otra forma Unicode',
+        rechaza: repetido,
+        antes,
+        sentencia: conNombre('Nin\u0303ez A\u0301'),
+      },
+      { nombre: 'sin la tilde es otro nombre', antes, sentencia: conNombre('Niñez A') },
+      { nombre: 'sin la virgulilla es otro nombre', antes, sentencia: conNombre('Ninez Á') },
+      { nombre: 'sin el espacio es otro nombre', antes, sentencia: conNombre('NiñezÁ') },
+      {
+        nombre: 'el mismo nombre con otro tutor',
+        antes: [...antes, usuario({ id: OTRO_TUTOR })],
+        sentencia: grupo({ nombre: 'Niñez Á', tutor_id: OTRO_TUTOR }),
       },
     ],
   );

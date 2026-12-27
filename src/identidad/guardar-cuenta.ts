@@ -1,7 +1,5 @@
 import type { Prisma } from '../generated/prisma/client.js';
 
-const MAXIMO_NOMBRE = 100;
-
 export interface CuentaPorGuardar {
   nombre: string;
   /** Ya normalizado. Un estudiante no lo tiene. */
@@ -14,12 +12,6 @@ export interface CuentaPorGuardar {
   creadorId?: string;
   /** Solo en la cuenta de un estudiante adulto, que recibe las preferencias iniciales (RN-04). */
   estudiante?: { edad: number; codigoHash: string };
-}
-
-/** Lo que hay que corregir en un nombre sin espacios alrededor. */
-export function faltasDeNombre(nombre: string, siFalta = 'Escriba su nombre.'): string[] {
-  if (!nombre) return [siFalta];
-  return [...nombre].length > MAXIMO_NOMBRE ? [`Use ${MAXIMO_NOMBRE} caracteres como máximo.`] : [];
 }
 
 /**

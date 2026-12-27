@@ -843,6 +843,147 @@
           "estudiantes"
         ]
       }
+    },
+    "/v1/grupos": {
+      "post": {
+        "description": "Queda vacío y con la metodología predeterminada.",
+        "operationId": "GruposController_crear",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeGrupo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "El grupo quedó creado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrupoDeTutor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta el nombre, no tiene el formato esperado o se envió otro dato (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "409": {
+            "description": "El tutor ya tiene un grupo con ese nombre. No distingue las mayúsculas ni los espacios de más; las tildes, sí (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Crea un grupo del tutor",
+        "tags": [
+          "grupos"
+        ]
+      },
+      "get": {
+        "operationId": "GruposController_listar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Puede estar vacía.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrupoDeTutor"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Lista los grupos del tutor, por nombre",
+        "tags": [
+          "grupos"
+        ]
+      }
+    },
+    "/v1/grupos/{id}": {
+      "patch": {
+        "description": "No cambia sus estudiantes ni su metodología.",
+        "operationId": "GruposController_renombrar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeGrupo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "El nombre cambió."
+          },
+          "400": {
+            "description": "Falta el nombre, no tiene el formato esperado, se envió otro dato o el identificador no es válido (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay un grupo con ese identificador. La respuesta es la misma si es de otro tutor (Problem Details)."
+          },
+          "409": {
+            "description": "El tutor ya tiene un grupo con ese nombre. No distingue las mayúsculas ni los espacios de más; las tildes, sí (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Cambia el nombre de un grupo del tutor",
+        "tags": [
+          "grupos"
+        ]
+      }
     }
   },
   "info": {
@@ -1385,6 +1526,37 @@
           "tutorId"
         ],
         "additionalProperties": false
+      },
+      "DatosDeGrupo": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Hasta 100 caracteres. No cuentan los espacios alrededor.",
+            "example": "Grupo de la mañana"
+          }
+        },
+        "required": [
+          "nombre"
+        ],
+        "additionalProperties": false
+      },
+      "GrupoDeTutor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Grupo de la mañana"
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
+        ]
       }
     }
   }

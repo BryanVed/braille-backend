@@ -1,7 +1,7 @@
 import { createHmac, randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import { esDatoRepetido } from '../comun/dato-repetido.js';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion.js';
-import { esDatoRepetido } from './dato-repetido.js';
 
 const CIFRAS = 6;
 const INTENTOS = 5;
