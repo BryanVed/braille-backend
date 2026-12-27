@@ -243,6 +243,7 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - **Recuperación** (`recuperacion.service.ts`, `enlaces.service.ts`): `solicitar` no espera la búsqueda ni el
   envío, y las pruebas los esperan con `terminarEnvios()`. El enlace se comprueba antes de Argon2id y otra
   vez con la cuenta bloqueada. La duración la pone quien lo emite. Todo `410` cuenta como uso fallido.
+  Quien le quite un rol a una cuenta bloquea antes su fila de `Usuario`: el cambio de contraseña cuenta con eso.
 - **Correos:** solo por `CorreoService`. Si `disponible` es falso, responder `503` antes de contar o cambiar
   algo. El correo simulado va a la terminal, nunca al registro de Nest ni a producción.
 - **Contraseñas** (`identidad/credenciales.ts`): `faltasDeContrasena` dice todo lo que falta y solo se usa al

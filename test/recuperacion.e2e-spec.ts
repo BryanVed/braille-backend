@@ -174,15 +174,22 @@ describe('Recuperación de la contraseña (RF-56, RN-13, RNF-06)', () => {
 
     it('al apagar la API, espera los envíos en curso', async () => {
       const otra = await crearApp({ registro });
-      const { promesa, resolver } = aplazada();
-      vi.spyOn(otra.get(PrismaService), '$transaction').mockReturnValueOnce(promesa as never);
+      const [uno, dos] = [aplazada(), aplazada()];
+      vi.spyOn(otra.get(PrismaService), '$transaction')
+        .mockReturnValueOnce(uno.promesa as never)
+        .mockReturnValueOnce(dos.promesa as never);
       expect((await pedir(undefined, { en: otra })).statusCode).toBe(202);
 
       let apagada = false;
       const cierre = otra.close().then(() => (apagada = true));
       await new Promise(setImmediate);
-      expect(apagada).toBe(false);
-      resolver();
+      // Mientras espera, la API todavía recibe solicitudes.
+      expect((await pedir(undefined, { en: otra })).statusCode).toBe(202);
+      for (const envio of [uno, dos]) {
+        expect(apagada).toBe(false);
+        envio.resolver();
+        await new Promise(setImmediate);
+      }
       await cierre;
     });
 

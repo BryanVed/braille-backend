@@ -80,9 +80,9 @@ export class RecuperacionService implements OnModuleDestroy {
     this.envios.add(envio);
   }
 
-  /** Espera los envíos en curso. Nunca falla. */
+  /** Espera los envíos en curso y los que lleguen mientras espera. Nunca falla. */
   async terminarEnvios(): Promise<void> {
-    await Promise.all(this.envios);
+    while (this.envios.size > 0) await Promise.all(this.envios);
   }
 
   /** Cambia la contraseña y cierra las sesiones abiertas con la anterior. No abre una sesión. */

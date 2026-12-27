@@ -494,6 +494,19 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
   });
 
   describe('límites', () => {
+    it('caso 122: una cuenta que existe tiene el mismo límite de solicitudes', async () => {
+      const { id, correo } = await crearCuenta();
+      for (let i = 0; i < 3; i++) await pedirEnlace(correo);
+
+      const r = await pedir(correo);
+      await recuperacion.terminarEnvios();
+
+      expect(r.statusCode).toBe(429);
+      expect(Number(r.headers['retry-after'])).toBeGreaterThan(3_500);
+      expect(enviados).toHaveLength(3);
+      expect(await enlacesDe(id)).toHaveLength(3);
+    });
+
     it('caso 124: después de 20 enlaces inválidos, uno bueno recibe 429 y no se gasta', async () => {
       const { id } = await crearCuenta();
       const token = await emitir(id);
@@ -667,11 +680,18 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
           db,
           (tx) => bloquear(tx, id),
           (tx) => {
-            vi.mocked(hash).mockImplementationOnce(() => {
-              vi.setSystemTime(inicio + HORA);
-              return Promise.resolve(huella);
+            // El plazo se cumple durante la espera: la hora cambia cuando el bloqueo termina.
+            const conEspera = new Proxy(tx, {
+              get: (cliente, nombre) =>
+                nombre === '$queryRaw'
+                  ? async (...consulta: Parameters<Tx['$queryRaw']>) => {
+                      const filas = await cliente.$queryRaw(...consulta);
+                      vi.setSystemTime(inicio + HORA);
+                      return filas;
+                    }
+                  : Reflect.get(cliente, nombre),
             });
-            return cambiarEn(tx, token);
+            return cambiarEn(conEspera, token);
           },
         ),
       ).rejects.toBeInstanceOf(GoneException);
