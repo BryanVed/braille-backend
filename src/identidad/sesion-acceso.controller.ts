@@ -1,20 +1,26 @@
 import {
+  Body,
   Controller,
   Cookies,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
+  Ip,
   Post,
   UseInterceptors,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiProperty,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
   COOKIE_DE_SESION,
@@ -25,7 +31,12 @@ import {
   type SesionVigente,
 } from '../comun/acceso.js';
 import type { NombreRol } from '../comun/roles.js';
-import { BorrarCookieDeSesion } from './cookie-de-sesion.js';
+import {
+  BorrarCookieDeSesion,
+  PonerCookieDeSesion,
+  type RespuestaConSesion,
+} from './cookie-de-sesion.js';
+import { EntradaService, esquemaEntrada, type DatosDeEntrada } from './entrada.service.js';
 import { SesionesService } from './sesiones.service.js';
 
 const OTRO_ORIGEN = 'La petición viene de un sitio no autorizado (Problem Details).';
@@ -67,7 +78,43 @@ export class EstadoSesionAcceso {
 @ApiTags('sesión de acceso')
 @Controller('sesion-acceso')
 export class SesionAccesoController {
-  constructor(private readonly sesiones: SesionesService) {}
+  constructor(
+    private readonly sesiones: SesionesService,
+    private readonly entrada: EntradaService,
+  ) {}
+
+  @Post()
+  @Publica()
+  @Header('Cache-Control', 'no-store')
+  @UseInterceptors(PonerCookieDeSesion)
+  @ApiOperation({
+    summary: 'Entra con correo y contraseña',
+    description:
+      'Para tutores y administradores. Cierra la sesión que tenía este navegador. La nueva viaja en la ' +
+      'cookie, no en el cuerpo.',
+  })
+  @ApiCreatedResponse({ type: EstadoSesionAcceso, description: 'La sesión quedó abierta.' })
+  @ApiBadRequestResponse({
+    description: 'Falta un dato o no tiene el formato esperado (Problem Details).',
+  })
+  @ApiUnauthorizedResponse({
+    description:
+      'El correo o la contraseña no son correctos. Responde igual si el correo no existe o si la ' +
+      'cuenta no puede entrar (Problem Details).',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'La contraseña es correcta, pero la cuenta sigue pendiente de aprobación, o la petición viene ' +
+      'de un sitio no autorizado (Problem Details).',
+  })
+  async entrar(
+    @Body({ schema: esquemaEntrada }) datos: DatosDeEntrada,
+    @Ip() ip: string,
+    @Cookies(COOKIE_DE_SESION) tokenAnterior: string | undefined,
+  ): Promise<RespuestaConSesion<EstadoSesionAcceso>> {
+    const { token, sesion } = await this.entrada.entrar(datos, ip, tokenAnterior);
+    return { token, cuerpo: this.estado(sesion) };
+  }
 
   @Get()
   @Roles('ESTUDIANTE', 'TUTOR', 'ADMINISTRADOR')

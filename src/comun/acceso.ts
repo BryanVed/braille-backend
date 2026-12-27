@@ -4,7 +4,11 @@ import {
   SetMetadata,
   type ExecutionContext,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import {
+  ApiCookieAuth,
+  ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import type { NombreRol } from './roles.js';
 
 // Cada operación declara quién puede usarla (RF-29, ADR-0022). Lo aplica `ControlDeAcceso`, en
@@ -26,8 +30,17 @@ export const Roles = (...roles: [NombreRol, ...NombreRol[]]): MethodDecorator =>
     }),
   );
 
-/** No exige sesión. */
-export const Publica = (): MethodDecorator => SetMetadata(PUBLICA, true);
+/** No exige sesión. Admite 120 peticiones por minuto desde cada IP (RNF-06). */
+export const Publica = (): MethodDecorator =>
+  applyDecorators(
+    SetMetadata(PUBLICA, true),
+    ApiTooManyRequestsResponse({
+      description: 'Se alcanzó un límite de frecuencia. Dice cuánto esperar (Problem Details).',
+      headers: {
+        'Retry-After': { description: 'Segundos que faltan.', schema: { type: 'integer' } },
+      },
+    }),
+  );
 
 /** La petición la hace el sitio solo: no cuenta como actividad de la persona (ADR-0021, sección 4). */
 export const SinActividad = (): MethodDecorator => SetMetadata(SIN_ACTIVIDAD, true);

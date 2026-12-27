@@ -32,8 +32,8 @@ braille-backend/
 │  ├─ app.module.ts           Monolito modular: un módulo por dominio
 │  ├─ config/                 Variables de entorno validadas con Zod
 │  ├─ prisma/                 PrismaService (cliente compartido)
-│  ├─ comun/                  Errores Problem Details, validación de entradas y acceso
-│  ├─ identidad/              Sesiones de acceso, control por rol y comando del primer administrador
+│  ├─ comun/                  Errores Problem Details, validación de entradas, acceso y límites
+│  ├─ identidad/              Entrada, sesiones, control por rol, límites y primer administrador
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
@@ -71,6 +71,24 @@ veces y la aceptación de la autorización de datos.
   de `src/identidad/autorizacion-datos.ts`. El equipo debe entregar el definitivo, con su versión.
 - **Límite aceptado en la versión de prueba:** si el único administrador olvida su contraseña, no hay forma
   de recuperarla hasta que exista el servicio de correo. Guárdela en un gestor de contraseñas.
+
+## Entrada y límites
+
+`POST /v1/sesion-acceso` recibe `correo` y `contrasena`, y pone la sesión en una cookie (RF-56, ADR-0021).
+Es para tutores y administradores.
+
+| Qué se cuenta                                    | Límite           |
+| ------------------------------------------------ | ---------------- |
+| Entradas fallidas por correo e IP                | 5 en 15 minutos  |
+| Entradas fallidas por correo, desde cualquier IP | 20 en 1 hora     |
+| Entradas fallidas por IP                         | 50 en 15 minutos |
+| Peticiones a cada operación pública, por IP      | 120 por minuto   |
+
+- Al pasarse, responde `429` con `Retry-After`. El plazo corre desde el primer fallo y no se alarga.
+- Los contadores viven en la memoria: se reinician con la API, y cada copia de la API tendría los suyos.
+- La IP es la de la conexión. **Detrás de un proxy sería la misma para todas las personas**, y los fallos de
+  una bloquearían a las demás. La API no cree en `X-Forwarded-For` ni en `X-Real-IP`. No la publiquen hasta
+  que el ADR de despliegue diga de dónde sale la IP.
 
 ## Comandos
 
@@ -117,15 +135,17 @@ veces y la aceptación de la autorización de datos.
    frontend. `PORT` la asigna Railway.
    El sitio y la API deben usar HTTPS y compartir el mismo sitio raíz (por ejemplo, `ejemplo.co` y
    `api.ejemplo.co`): si no, el navegador no envía la cookie de sesión (ADR-0021).
-3. Activar _Wait for CI_ para que solo se despliegue un commit con el CI en verde.
-4. Al arrancar, el contenedor aplica las migraciones pendientes, carga los datos iniciales e inicia la API.
+3. Antes de publicar, resolver de dónde sale la IP de cada persona (ver «Entrada y límites»).
+4. Activar _Wait for CI_ para que solo se despliegue un commit con el CI en verde.
+5. Al arrancar, el contenedor aplica las migraciones pendientes, carga los datos iniciales e inicia la API.
 
 ## Próximos pasos
 
 - [x] Migración del modelo relacional v2.2.
 - [x] Módulo `identidad`: sesiones de acceso y control por rol (RF-29).
 - [x] Contraseñas y comando del primer administrador (RF-56).
-- [ ] Módulo `identidad`: entrada, recuperación y creación de tutores (RF-56), registro del tutor
+- [x] Entrada con correo y contraseña, y límites de intentos (RF-56, RNF-06).
+- [ ] Módulo `identidad`: recuperación y creación de tutores (RF-56), registro del tutor
       (RF-43), código del estudiante (RF-30) y autoregistro de adultos (RF-38).
 - [ ] Módulo `contenidos`: módulos por series (RF-08).
 - [ ] Módulo `grupos`: cuentas de estudiantes (RF-27), grupos (RF-31), metodología y módulos asignados

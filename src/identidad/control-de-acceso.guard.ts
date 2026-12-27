@@ -10,11 +10,13 @@ import { HttpAdapterHost, type AbstractHttpAdapter } from '@nestjs/core';
 // Ruta interna de Nest, la que usa `@Cookies`: el índice público no la exporta.
 import { getRequestCookie } from '@nestjs/core/helpers/cookies/request-cookies.js';
 import { accesoDe, COOKIE_DE_SESION, cuentaComoActividad, guardarSesion } from '../comun/acceso.js';
+import { LimitesService } from './limites.service.js';
 import { SesionesService } from './sesiones.service.js';
 
 /**
  * Comprueba la sesión y el rol en todas las operaciones (RF-29, RN-01). Corre antes de validar los
- * datos. Una operación que no declara su acceso queda cerrada para todos.
+ * datos. Una operación que no declara su acceso queda cerrada para todos. En las públicas no hay sesión
+ * que comprobar: solo limita la frecuencia (RNF-06).
  */
 @Injectable()
 export class ControlDeAcceso implements CanActivate {
@@ -22,20 +24,24 @@ export class ControlDeAcceso implements CanActivate {
 
   constructor(
     private readonly sesiones: SesionesService,
+    private readonly limites: LimitesService,
     private readonly host: HttpAdapterHost<AbstractHttpAdapter>,
   ) {}
 
   async canActivate(contexto: ExecutionContext): Promise<boolean> {
     const operacion = contexto.getHandler();
+    const nombre = `${contexto.getClass().name}.${operacion.name}`;
     const acceso = accesoDe(operacion);
     if (!acceso) {
-      const nombre = `${contexto.getClass().name}.${operacion.name}`;
       this.registro.error(`Declare @Roles o @Publica, solo uno: ${nombre}`);
       throw new Error('Operación sin acceso declarado');
     }
-    if (acceso === 'publica') return true;
-
     const http = contexto.switchToHttp();
+    if (acceso === 'publica') {
+      this.limites.contarPeticion(nombre, http.getRequest<{ ip: string }>().ip);
+      return true;
+    }
+
     // La respuesta es de una persona: ninguna caché puede guardarla.
     this.host.httpAdapter.setHeader(http.getResponse<object>(), 'Cache-Control', 'no-store');
 

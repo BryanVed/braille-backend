@@ -3,6 +3,7 @@ import {
   crearHuella,
   faltasDeContrasena,
   faltasDeCorreo,
+  HUELLA_DE_RELLENO,
   normalizarCorreo,
 } from './credenciales.js';
 
@@ -65,6 +66,13 @@ describe('Contraseña (RF-56, RNF-06)', () => {
     expect(una).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     expect(una).not.toContain('Braille-2026');
     expect(una).not.toBe(otra);
+  });
+
+  it('la huella de relleno tiene el mismo formato y los mismos parámetros que las reales', async () => {
+    const forma = (huella: string) =>
+      huella.split('$').map((parte, i) => (i > 3 ? parte.length : parte));
+
+    expect(forma(HUELLA_DE_RELLENO)).toEqual(forma(await crearHuella('Braille-2026')));
   });
 
   it('coincide solo con la misma contraseña', async () => {

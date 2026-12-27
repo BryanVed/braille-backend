@@ -28,7 +28,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   RF-52 (eliminar o anonimizar una cuenta) y RF-56 (acceso del tutor y del administrador, recuperación
   y creación directa de tutores). Los contenidos salen de RF-08 (series) y de la tabla
   del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29, la carga inicial de RF-08 y,
-  de RF-56, la validación de entradas y el primer administrador.
+  de RF-56, la validación de entradas, el primer administrador y la entrada.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
@@ -36,8 +36,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de errores,
   OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de datos y el
-  módulo `identidad`: sesiones de acceso, control por rol, las operaciones de consultar, renovar y salir, y
-  el comando del primer administrador. Todavía no hay forma de entrar (RF-56).
+  módulo `identidad`: entrada con correo y contraseña, sesiones de acceso, control por rol, límites de
+  intentos y el comando del primer administrador. Faltan la recuperación y la creación de tutores (RF-56).
 - Los PR de esta etapa llevan la etiqueta **`prototipo`** en GitHub (también en `braille-frontend`);
   los de la versión final no la llevan. Las ramas siguen el flujo de la sección Git.
 
@@ -60,9 +60,9 @@ src/
 ├── carga-inicial/          Catálogo (roles, metodología, módulos y signos), su carga y sus pruebas
 ├── version.ts              VERSION_API (subirla junto con package.json)
 ├── config/                 configuracion.ts (Zod), módulo global y su prueba (configuracion.spec.ts)
-├── comun/                  FiltroProblemDetails, ValidacionPipe, AdaptadorFastify, roles y acceso.ts
+├── comun/                  FiltroProblemDetails, ValidacionPipe, AdaptadorFastify, roles, acceso.ts y limite.ts
 ├── identidad/              Sesiones de acceso, su cookie, ControlDeAcceso y /v1/sesion-acceso (ADR-0021);
-│                           credenciales.ts y el comando crear-administrador.ts
+│                           entrada.service.ts, limites.service.ts, credenciales.ts y crear-administrador.ts
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
@@ -192,13 +192,13 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 ## Pruebas
 
 - Unitarias junto al código (`*.spec.ts`): la configuración, el catálogo de la carga inicial, el
-  orden entre módulos y, en `identidad`, las credenciales, la terminal y el comando del administrador.
+  orden entre módulos, los contadores y, en `identidad`, los límites, las credenciales, la terminal y el comando del administrador.
 - E2E en `test/`: la app completa con `app.inject` de Fastify y `PrismaService` reemplazado por un
   doble (no se usa Supertest ni una base real).
 - Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un
   PostgreSQL local, en `braille_pruebas`, que tiene el catálogo vacío. Cada caso se revierte; solo guardan filas las de concurrencia, cuyo
   orden fijan los bloqueos y no una espera fija (`sesiones.bd-spec.ts`).
-- La API completa con base real (`acceso.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo cargado.
+- La API completa con base real (`acceso.bd-spec.ts` y `entrada.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo cargado.
   Guarda filas: cada prueba crea sus personas. `pnpm test:bd` crea las tres bases si faltan y no borra nada.
 - El comando del primer administrador (`primer-administrador.bd-spec.ts`) usa `braille_pruebas_comando`. Como
   solo funciona sin administradores, cada prueba pasa antes a tutores los que dejaron las anteriores.
@@ -214,8 +214,12 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 
 ## Seguridad y privacidad
 
-- `SesionesService.abrir` no comprueba la credencial ni bloquea la cuenta. No llamarla desde un endpoint
-  hasta construir la entrada (ADR-0021, sección 6).
+- `SesionesService.abrir` no comprueba la credencial ni bloquea la cuenta. Solo la llama `EntradaService`,
+  que sí lo hace (ADR-0021, sección 6). La entrada con código (RF-30) debe cumplir lo mismo.
+- **Entrada:** todo `401` cuenta como intento fallido, aunque la contraseña sea correcta. Si uno no contara,
+  la falta de límite delataría la cuenta. Calcula siempre una sola huella: `HUELLA_DE_RELLENO` si no hay otra.
+- **Límites** (`identidad/limites.service.ts`): en memoria, y la IP es la de la conexión. No activar
+  `trustProxy` ni leer `X-Forwarded-For` sin el ADR de despliegue. `@Publica()` ya limita a 120 por minuto.
 - Al construir `identidad` (ADR-0015):
   - Sesión guiada (RF-45), camino principal: el tutor abre la práctica de un estudiante de sus grupos o
     asignado a él, y el estudiante no usa credenciales. Probar que un tutor no pueda abrir la práctica
@@ -232,8 +236,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   - Sesión en cookie `httpOnly` y autorización por rol (estudiante, tutor y administrador). Sin CAPTCHA
     ni pruebas cognitivas (WCAG 3.3.8).
 - Todo endpoint declara qué roles pueden usarlo. Solo son públicos la salud, entrar, salir, pedir y usar
-  la recuperación de la contraseña, el autoregistro de adultos y el registro de tutor, con límite de
-  frecuencia por origen. Hoy existen la salud y salir; el límite llega con la entrada (RF-56).
+  la recuperación de la contraseña, el autoregistro de adultos y el registro de tutor. Hoy existen la
+  salud, entrar y salir.
 - **Contraseñas** (`identidad/credenciales.ts`): `faltasDeContrasena` dice todo lo que falta y solo se usa al
   crearlas, nunca al entrar. Regla decidida por Bryan Vera: de 8 a 128 caracteres, una mayúscula y un
   símbolo. `crearHuella` y `coincide` normalizan el texto (NFC): no llamar a `@node-rs/argon2` en otro lugar.
