@@ -333,9 +333,46 @@
         ]
       }
     },
+    "/v1/tutores": {
+      "get": {
+        "description": "Son los que se pueden asignar a un estudiante. El correo distingue a dos personas con el mismo nombre.",
+        "operationId": "TutoresController_listar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Puede estar vacía.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Tutor"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un administrador (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Lista los tutores con cuenta activa, por nombre",
+        "tags": [
+          "usuarios"
+        ]
+      }
+    },
     "/v1/estudiantes": {
       "post": {
-        "description": "La cuenta queda activa y con las preferencias iniciales. Si la crea un tutor, el estudiante queda vinculado con él. Si la crea un administrador, queda sin tutor. El código de acceso está solo en esta respuesta. Si se repite la petición, se crea otra cuenta.",
+        "description": "La cuenta queda activa y con las preferencias iniciales. Si la crea un tutor, el estudiante queda vinculado con él. Si la crea un administrador, puede elegir el tutor o dejarla sin ninguno. El código de acceso está solo en esta respuesta. Si se repite la petición, se crea otra cuenta.",
         "operationId": "EstudiantesController_crear",
         "parameters": [],
         "requestBody": {
@@ -366,7 +403,10 @@
             "description": "No hay una sesión abierta o ya venció (Problem Details)."
           },
           "403": {
-            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+            "description": "La sesión no es de un tutor ni de un administrador, un tutor eligió el tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "409": {
+            "description": "La persona elegida no es un tutor con la cuenta activa (Problem Details)."
           },
           "503": {
             "description": "Falta el texto definitivo de la autorización (Problem Details)."
@@ -413,6 +453,218 @@
           }
         ],
         "summary": "Lista los estudiantes, por nombre",
+        "tags": [
+          "estudiantes"
+        ]
+      }
+    },
+    "/v1/estudiantes/cuentas-de-prueba": {
+      "post": {
+        "description": "Es ficticia: sirve para que el administrador ensaye la sesión guiada. Queda activa y no lleva edad, autorización, código ni tutor.",
+        "operationId": "EstudiantesController_crearDePrueba",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeCuentaDePrueba"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "La cuenta quedó creada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CuentaDePruebaCreada"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta el nombre o no tiene el formato esperado (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Crea una cuenta de prueba",
+        "tags": [
+          "estudiantes"
+        ]
+      }
+    },
+    "/v1/estudiantes/{id}/codigo": {
+      "post": {
+        "description": "Lo pide un tutor del estudiante o un administrador. El código anterior deja de servir y se cierran las sesiones que abrió. El nuevo está solo en esta respuesta.",
+        "operationId": "EstudiantesController_regenerarCodigo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El código cambió.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodigoDeEstudiante"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El identificador no es válido (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay un estudiante con ese identificador. Un tutor recibe la misma respuesta si no es suyo (Problem Details)."
+          },
+          "409": {
+            "description": "Es un registro previo o una cuenta de prueba (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Genera un código de acceso nuevo para un estudiante",
+        "tags": [
+          "estudiantes"
+        ]
+      }
+    },
+    "/v1/estudiantes/{id}/tutores": {
+      "post": {
+        "description": "Los tutores que ya tenía siguen. Si ya estaba asignado, no cambia nada. Los tutores que se pueden elegir están en `GET /v1/tutores`.",
+        "operationId": "EstudiantesController_asignarTutor",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TutorPorAsignar"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "El tutor quedó asignado."
+          },
+          "400": {
+            "description": "Falta el tutor o un identificador no es válido (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay un estudiante con ese identificador (Problem Details)."
+          },
+          "409": {
+            "description": "La persona elegida no es un tutor con la cuenta activa, es el mismo estudiante, o se trata de una cuenta de prueba (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Asigna un tutor a un estudiante",
+        "tags": [
+          "estudiantes"
+        ]
+      }
+    },
+    "/v1/estudiantes/{id}/tutores/{tutorId}": {
+      "delete": {
+        "description": "Lo hace ese mismo tutor o un administrador. El estudiante sale de la lista del tutor. Siguen su cuenta, su historial y sus otros tutores. Si el vínculo no existe o ya terminó, un administrador recibe `204` y un tutor, `404`.",
+        "operationId": "EstudiantesController_terminarVinculo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "tutorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "El vínculo no está activo."
+          },
+          "400": {
+            "description": "Un identificador no es válido (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador, el vínculo es de otro tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay un estudiante con ese identificador. Un tutor recibe la misma respuesta si no es suyo (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Termina el vínculo entre un estudiante y un tutor",
         "tags": [
           "estudiantes"
         ]
@@ -665,6 +917,29 @@
           "rol"
         ]
       },
+      "Tutor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ana"
+          },
+          "correo": {
+            "type": "string",
+            "nullable": true,
+            "example": "nombre@ejemplo.com"
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "correo"
+        ]
+      },
       "DatosDeEstudiante": {
         "type": "object",
         "properties": {
@@ -699,6 +974,12 @@
             ],
             "additionalProperties": false,
             "description": "Autorización de tratamiento de datos personales (Ley 1581 de 2012)."
+          },
+          "tutorId": {
+            "description": "Solo lo envía un administrador. Sin él, la cuenta queda sin tutor.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
         "required": [
@@ -792,6 +1073,64 @@
           "estado",
           "esMenorDeEdad"
         ]
+      },
+      "DatosDeCuentaDePrueba": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Hasta 100 caracteres. No cuentan los espacios alrededor.",
+            "example": "Ana"
+          }
+        },
+        "required": [
+          "nombre"
+        ],
+        "additionalProperties": false
+      },
+      "CuentaDePruebaCreada": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ana"
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
+        ]
+      },
+      "CodigoDeEstudiante": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "description": "Código de acceso, como texto. Se muestra solo aquí: no se puede volver a consultar."
+          }
+        },
+        "required": [
+          "codigo"
+        ]
+      },
+      "TutorPorAsignar": {
+        "type": "object",
+        "properties": {
+          "tutorId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "tutorId"
+        ],
+        "additionalProperties": false
       }
     }
   }

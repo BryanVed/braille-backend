@@ -61,7 +61,12 @@ describe('API (e2e)', () => {
       '/v1/recuperacion-contrasena',
       '/v1/recuperacion-contrasena/cambio',
       '/v1/usuarios',
+      '/v1/tutores',
       '/v1/estudiantes',
+      '/v1/estudiantes/cuentas-de-prueba',
+      '/v1/estudiantes/{id}/codigo',
+      '/v1/estudiantes/{id}/tutores',
+      '/v1/estudiantes/{id}/tutores/{tutorId}',
     ]);
   });
 });

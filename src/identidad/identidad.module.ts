@@ -13,11 +13,17 @@ import { RecuperacionController } from './recuperacion.controller.js';
 import { RecuperacionService } from './recuperacion.service.js';
 import { SesionAccesoController } from './sesion-acceso.controller.js';
 import { SesionesService } from './sesiones.service.js';
+import { TutoresController } from './tutores.controller.js';
 import { UsuariosController } from './usuarios.controller.js';
 
 /** Cuentas, roles y acceso. El control de acceso rige en toda la API. */
 @Module({
-  controllers: [SesionAccesoController, RecuperacionController, UsuariosController],
+  controllers: [
+    SesionAccesoController,
+    RecuperacionController,
+    UsuariosController,
+    TutoresController,
+  ],
   providers: [
     SesionesService,
     EntradaService,

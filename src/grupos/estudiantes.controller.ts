@@ -1,8 +1,11 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiProperty,
@@ -11,8 +14,43 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Roles, SesionActual, type SesionVigente } from '../comun/acceso.js';
-import type { DatosDeEstudiante } from '../identidad/identidad.service.js';
-import { esquemaEstudiante, GruposService } from './grupos.service.js';
+import type { DatosDeCuentaDePrueba } from '../identidad/identidad.service.js';
+import {
+  campoEstudianteId,
+  campoTutorId,
+  esquemaCuentaDePrueba,
+  esquemaEstudiante,
+  esquemaTutorPorAsignar,
+  GruposService,
+  type EstudiantePorCrear,
+  type TutorPorAsignar,
+} from './grupos.service.js';
+
+const NO_ENCONTRADO =
+  'No hay un estudiante con ese identificador. Un tutor recibe la misma respuesta si no es suyo ' +
+  '(Problem Details).';
+const SIN_PERMISO =
+  'La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado ' +
+  '(Problem Details).';
+const SOLO_ADMINISTRADOR =
+  'La sesión no es de un administrador, o la petición viene de un sitio no autorizado (Problem Details).';
+
+export class CodigoDeEstudiante {
+  @ApiProperty({
+    pattern: '^[0-9]{6}$',
+    description:
+      'Código de acceso, como texto. Se muestra solo aquí: no se puede volver a consultar.',
+  })
+  codigo!: string;
+}
+
+export class CuentaDePruebaCreada {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ example: 'Ana' })
+  nombre!: string;
+}
 
 export class EstudianteCreado {
   @ApiProperty({ format: 'uuid' })
@@ -76,8 +114,8 @@ export class EstudiantesController {
     summary: 'Crea la cuenta de un estudiante de 18 años o más',
     description:
       'La cuenta queda activa y con las preferencias iniciales. Si la crea un tutor, el estudiante queda ' +
-      'vinculado con él. Si la crea un administrador, queda sin tutor. El código de acceso está solo en ' +
-      'esta respuesta. Si se repite la petición, se crea otra cuenta.',
+      'vinculado con él. Si la crea un administrador, puede elegir el tutor o dejarla sin ninguno. El código ' +
+      'de acceso está solo en esta respuesta. Si se repite la petición, se crea otra cuenta.',
   })
   @ApiCreatedResponse({ type: EstudianteCreado, description: 'La cuenta quedó creada.' })
   @ApiBadRequestResponse({
@@ -87,14 +125,17 @@ export class EstudiantesController {
   })
   @ApiForbiddenResponse({
     description:
-      'La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado ' +
-      '(Problem Details).',
+      'La sesión no es de un tutor ni de un administrador, un tutor eligió el tutor, o la petición viene de ' +
+      'un sitio no autorizado (Problem Details).',
+  })
+  @ApiConflictResponse({
+    description: 'La persona elegida no es un tutor con la cuenta activa (Problem Details).',
   })
   @ApiServiceUnavailableResponse({
     description: 'Falta el texto definitivo de la autorización (Problem Details).',
   })
   crear(
-    @Body({ schema: esquemaEstudiante }) datos: DatosDeEstudiante,
+    @Body({ schema: esquemaEstudiante }) datos: EstudiantePorCrear,
     @SesionActual() sesion: SesionVigente,
   ): Promise<EstudianteCreado> {
     return this.grupos.crearEstudiante(datos, sesion);
@@ -114,5 +155,104 @@ export class EstudiantesController {
   })
   listar(@SesionActual() sesion: SesionVigente): Promise<EstudianteDeLaLista[]> {
     return this.grupos.estudiantes(sesion);
+  }
+
+  @Post('cuentas-de-prueba')
+  @Roles('ADMINISTRADOR')
+  @ApiOperation({
+    summary: 'Crea una cuenta de prueba',
+    description:
+      'Es ficticia: sirve para que el administrador ensaye la sesión guiada. Queda activa y no lleva edad, ' +
+      'autorización, código ni tutor.',
+  })
+  @ApiCreatedResponse({ type: CuentaDePruebaCreada, description: 'La cuenta quedó creada.' })
+  @ApiBadRequestResponse({
+    description: 'Falta el nombre o no tiene el formato esperado (Problem Details).',
+  })
+  @ApiForbiddenResponse({ description: SOLO_ADMINISTRADOR })
+  crearDePrueba(
+    @Body({ schema: esquemaCuentaDePrueba }) datos: DatosDeCuentaDePrueba,
+    @SesionActual() sesion: SesionVigente,
+  ): Promise<CuentaDePruebaCreada> {
+    return this.grupos.crearCuentaDePrueba(datos, sesion);
+  }
+
+  @Post(':id/codigo')
+  @HttpCode(200)
+  @Roles('TUTOR', 'ADMINISTRADOR')
+  @ApiOperation({
+    summary: 'Genera un código de acceso nuevo para un estudiante',
+    description:
+      'Lo pide un tutor del estudiante o un administrador. El código anterior deja de servir y se cierran ' +
+      'las sesiones que abrió. El nuevo está solo en esta respuesta.',
+  })
+  @ApiOkResponse({ type: CodigoDeEstudiante, description: 'El código cambió.' })
+  @ApiBadRequestResponse({ description: 'El identificador no es válido (Problem Details).' })
+  @ApiForbiddenResponse({ description: SIN_PERMISO })
+  @ApiNotFoundResponse({ description: NO_ENCONTRADO })
+  @ApiConflictResponse({
+    description: 'Es un registro previo o una cuenta de prueba (Problem Details).',
+  })
+  regenerarCodigo(
+    @Param('id', { schema: campoEstudianteId }) id: string,
+    @SesionActual() sesion: SesionVigente,
+  ): Promise<CodigoDeEstudiante> {
+    return this.grupos.regenerarCodigo(id, sesion);
+  }
+
+  @Post(':id/tutores')
+  @HttpCode(204)
+  @Roles('ADMINISTRADOR')
+  @ApiOperation({
+    summary: 'Asigna un tutor a un estudiante',
+    description:
+      'Los tutores que ya tenía siguen. Si ya estaba asignado, no cambia nada. Los tutores que se pueden ' +
+      'elegir están en `GET /v1/tutores`.',
+  })
+  @ApiNoContentResponse({ description: 'El tutor quedó asignado.' })
+  @ApiBadRequestResponse({
+    description: 'Falta el tutor o un identificador no es válido (Problem Details).',
+  })
+  @ApiForbiddenResponse({ description: SOLO_ADMINISTRADOR })
+  @ApiNotFoundResponse({
+    description: 'No hay un estudiante con ese identificador (Problem Details).',
+  })
+  @ApiConflictResponse({
+    description:
+      'La persona elegida no es un tutor con la cuenta activa, es el mismo estudiante, o se trata de una ' +
+      'cuenta de prueba (Problem Details).',
+  })
+  asignarTutor(
+    @Param('id', { schema: campoEstudianteId }) id: string,
+    @Body({ schema: esquemaTutorPorAsignar }) { tutorId }: TutorPorAsignar,
+    @SesionActual() sesion: SesionVigente,
+  ): Promise<void> {
+    return this.grupos.asignarTutor(id, tutorId, sesion);
+  }
+
+  @Delete(':id/tutores/:tutorId')
+  @HttpCode(204)
+  @Roles('TUTOR', 'ADMINISTRADOR')
+  @ApiOperation({
+    summary: 'Termina el vínculo entre un estudiante y un tutor',
+    description:
+      'Lo hace ese mismo tutor o un administrador. El estudiante sale de la lista del tutor. Siguen su ' +
+      'cuenta, su historial y sus otros tutores. Si el vínculo no existe o ya terminó, un administrador ' +
+      'recibe `204` y un tutor, `404`.',
+  })
+  @ApiNoContentResponse({ description: 'El vínculo no está activo.' })
+  @ApiBadRequestResponse({ description: 'Un identificador no es válido (Problem Details).' })
+  @ApiForbiddenResponse({
+    description:
+      'La sesión no es de un tutor ni de un administrador, el vínculo es de otro tutor, o la petición viene ' +
+      'de un sitio no autorizado (Problem Details).',
+  })
+  @ApiNotFoundResponse({ description: NO_ENCONTRADO })
+  terminarVinculo(
+    @Param('id', { schema: campoEstudianteId }) id: string,
+    @Param('tutorId', { schema: campoTutorId }) tutorId: string,
+    @SesionActual() sesion: SesionVigente,
+  ): Promise<void> {
+    return this.grupos.terminarVinculo(id, tutorId, sesion);
   }
 }

@@ -6,8 +6,9 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { exigirTextoDefinitivo } from './autorizacion-datos.js';
 import { campoAutorizacion, crearCampoNombre } from './campos-de-cuenta.js';
-import { CodigosService, type CodigoNuevo } from './codigos.service.js';
+import { CodigosService, CodigoSinCambio, type CodigoNuevo } from './codigos.service.js';
 import { guardarCuenta } from './guardar-cuenta.js';
+import { SesionesService } from './sesiones.service.js';
 
 const MAYORIA_DE_EDAD = 18;
 const EDAD_MAXIMA = 120;
@@ -32,6 +33,17 @@ const camposDeEstudiante = {
 };
 export type DatosDeEstudiante = z.infer<z.ZodObject<typeof camposDeEstudiante>>;
 
+/** Datos de una cuenta de prueba (RN-44). No es de nadie: sin edad ni autorización. */
+const camposDeCuentaDePrueba = {
+  nombre: crearCampoNombre('Escriba un nombre ficticio para la cuenta de prueba.'),
+};
+export type DatosDeCuentaDePrueba = z.infer<z.ZodObject<typeof camposDeCuentaDePrueba>>;
+
+const TUTOR_ACTIVO = {
+  estadoCuenta: 'ACTIVA',
+  roles: { some: { rol: { nombre: 'tutor' } } },
+} satisfies Prisma.UsuarioWhereInput;
+
 export interface Estudiante {
   id: string;
   nombre: string;
@@ -50,10 +62,12 @@ export interface Estudiante {
 export class IdentidadService {
   /** Reglas de los datos que recibe `crearEstudiante`. Con ellas arma `grupos` el cuerpo de su operación. */
   static readonly camposDeEstudiante = camposDeEstudiante;
+  static readonly camposDeCuentaDePrueba = camposDeCuentaDePrueba;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly codigos: CodigosService,
+    private readonly sesiones: SesionesService,
     @Inject(CONFIGURACION) private readonly configuracion: Configuracion,
   ) {}
 
@@ -82,9 +96,88 @@ export class IdentidadService {
     return guardarCuenta(tx, { ...cuenta, estudiante: { edad, codigoHash: codigo.huella } }, ahora);
   }
 
-  /** Los estudiantes con cuenta activa o en registro previo, por nombre. Sin `ids`, todos. */
-  async estudiantes(ids?: string[], ahora = new Date()): Promise<Estudiante[]> {
+  /**
+   * Guarda una cuenta ficticia, activa y con las preferencias iniciales (RN-44). No lleva autorización,
+   * porque no hay una persona que la dé, y por eso se puede crear en producción sin el texto definitivo.
+   */
+  async crearCuentaDePrueba(nombre: string, creadorId: string): Promise<string> {
+    const ahora = new Date();
+    const { id } = await this.prisma.usuario.create({
+      data: {
+        nombreOSeudonimo: nombre,
+        esMenorEdad: false,
+        estadoCuenta: 'ACTIVA',
+        esCuentaPrueba: true,
+        creadoPor: { connect: { id: creadorId } },
+        fechaRegistro: ahora,
+        roles: {
+          create: {
+            rol: { connect: { nombre: 'estudiante' } },
+            fechaAsignacion: ahora,
+            asignadoPor: { connect: { id: creadorId } },
+          },
+        },
+        preferencia: { create: { actualizadoEn: ahora } },
+      },
+      select: { id: true },
+    });
+    return id;
+  }
+
+  /**
+   * Bloquea las cuentas hasta el final de la transacción, siempre en el mismo orden (ADR-0022, sección 4).
+   * Va antes que cualquier otro bloqueo. Omite las que no existen.
+   */
+  async bloquear(tx: Prisma.TransactionClient, ids: string[]): Promise<void> {
+    await tx.$queryRaw`
+      SELECT id FROM "Usuario" WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+  }
+
+  /**
+   * Cambia el código y cierra las sesiones abiertas con el anterior (RN-06; ADR-0021, sección 7). La cuenta
+   * ya debe estar bloqueada: así, una entrada simultánea queda antes, y su sesión se borra, o después, y
+   * falla. Va dentro de `conCodigoNuevo`.
+   */
+  async cambiarCodigo(
+    tx: Prisma.TransactionClient,
+    usuarioId: string,
+    { huella }: CodigoNuevo,
+  ): Promise<void> {
+    const { codigoAccesoHash } = await tx.usuario.findUniqueOrThrow({
+      where: { id: usuarioId },
+      select: { codigoAccesoHash: true },
+    });
+    if (codigoAccesoHash === huella) throw new CodigoSinCambio();
+    await tx.usuario.update({ where: { id: usuarioId }, data: { codigoAccesoHash: huella } });
+    await this.sesiones.cerrarTodas(tx, { usuarioId, medio: 'CODIGO' });
+  }
+
+  /** Los tutores con cuenta activa, por nombre. */
+  async tutores(): Promise<{ id: string; nombre: string; correo: string | null }[]> {
     const cuentas = await this.prisma.usuario.findMany({
+      where: TUTOR_ACTIVO,
+      select: { id: true, nombreOSeudonimo: true, correo: true },
+      orderBy: [{ nombreOSeudonimo: 'asc' }, { id: 'asc' }],
+    });
+    return cuentas.map(({ id, nombreOSeudonimo, correo }) => ({
+      id,
+      nombre: nombreOSeudonimo,
+      correo,
+    }));
+  }
+
+  /** Para confiar en la respuesta, la cuenta debe estar bloqueada. */
+  async esTutorActivo(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
+    return (await tx.usuario.count({ where: { id, ...TUTOR_ACTIVO } })) > 0;
+  }
+
+  /** Los estudiantes con cuenta activa o en registro previo, por nombre. Sin `ids`, todos. */
+  async estudiantes(
+    ids?: string[],
+    ahora = new Date(),
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<Estudiante[]> {
+    const cuentas = await db.usuario.findMany({
       where: {
         id: { in: ids },
         estadoCuenta: { in: ['ACTIVA', 'PREREGISTRO_MENOR'] },
