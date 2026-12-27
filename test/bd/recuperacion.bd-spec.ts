@@ -17,7 +17,7 @@ import { SesionesService } from '../../src/identidad/sesiones.service.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { aplazada } from '../soporte/aplazada.js';
 import { crearApp } from '../soporte/crear-app.js';
-import { enCarrera } from './soporte/carrera.js';
+import { baseEn, enCarrera } from './soporte/carrera.js';
 
 // La recuperación completa sobre `braille_pruebas_api`, con Argon2id real. Guarda filas: cada prueba crea
 // sus personas y usa su propia dirección, porque los contadores duran lo que dura la API.
@@ -47,7 +47,7 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
   let db: PrismaService;
   let sesiones: SesionesService;
   let enlaces: EnlacesService;
-  let recuperacion: RecuperacionService;
+  let correos: CorreoService;
   let huella: string;
   const registro: string[] = [];
   const enviados: Correo[] = [];
@@ -63,7 +63,7 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
     vi.unstubAllEnvs();
     sesiones = app.get(SesionesService, { strict: false });
     enlaces = app.get(EnlacesService, { strict: false });
-    recuperacion = app.get(RecuperacionService, { strict: false });
+    correos = app.get(CorreoService, { strict: false });
     huella = await crearHuella(CLAVE);
   });
   afterAll(() => app?.close());
@@ -74,13 +74,13 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
       secretos.add(dato);
     ip = otraIp();
     vi.mocked(hash).mockClear();
-    vi.spyOn(app.get(CorreoService, { strict: false }), 'enviar').mockImplementation((correo) => {
+    vi.spyOn(correos, 'enviar').mockImplementation((correo) => {
       enviados.push(correo);
       return Promise.resolve();
     });
   });
   afterEach(async () => {
-    await recuperacion.terminarEnvios();
+    await correos.terminarEnvios();
     vi.restoreAllMocks();
     vi.useRealTimers();
     // Caso 128.
@@ -127,14 +127,14 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
 
   /** El token viaja solo en el correo. */
   function tokenDelCorreo(): string {
-    const token = /#([\w-]{43})\./.exec(enviados.at(-1)?.texto ?? '')?.[1];
+    const token = /#([\w-]{43})$/m.exec(enviados.at(-1)?.texto ?? '')?.[1];
     if (!token) throw new Error('No llegó un enlace.');
     secretos.add(token);
     return token;
   }
   async function pedirEnlace(correo: string): Promise<string> {
     expect((await pedir(correo)).statusCode).toBe(202);
-    await recuperacion.terminarEnvios();
+    await correos.terminarEnvios();
     return tokenDelCorreo();
   }
   async function emitir(usuarioId: string, duracion = HORA): Promise<string> {
@@ -179,7 +179,7 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
             asunto: 'Cree una contraseña nueva',
             texto:
               'Recibimos una solicitud para cambiar su contraseña. Abra este enlace para crear una ' +
-              `nueva: https://sitio.ejemplo.test/crear-contrasena#${token}. Sirve una sola vez, ` +
+              `nueva:\nhttps://sitio.ejemplo.test/crear-contrasena#${token}\nSirve una sola vez, ` +
               'durante 1 hora. Si no la pidió, no haga nada: su contraseña sigue igual.',
           },
         ]);
@@ -205,11 +205,11 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
     ])('caso 102: %s recibe el mismo 202 y nada más', async (_caso, preparar) => {
       const { id, correo } = await preparar();
       const conCuenta = await pedir((await crearCuenta()).correo);
-      await recuperacion.terminarEnvios();
+      await correos.terminarEnvios();
       enviados.length = 0;
 
       const r = await pedir(correo);
-      await recuperacion.terminarEnvios();
+      await correos.terminarEnvios();
 
       expect([r.statusCode, r.body]).toEqual([202, conCuenta.body]);
       const sinFecha = (headers: typeof r.headers) => ({ ...headers, date: undefined });
@@ -222,7 +222,7 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
       const { id, correo } = await crearCuenta();
       const envio = aplazada();
       const enviando = aplazada();
-      vi.spyOn(app.get(CorreoService, { strict: false }), 'enviar').mockImplementation(() => {
+      vi.spyOn(correos, 'enviar').mockImplementation(() => {
         enviando.resolver();
         return envio.promesa;
       });
@@ -260,11 +260,11 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
         forwarded: 'host=ajeno.test',
         'x-forwarded-host': 'ajeno.test',
       });
-      await recuperacion.terminarEnvios();
+      await correos.terminarEnvios();
 
       const token = tokenDelCorreo();
       expect(enviados[0]!.texto).toContain(
-        ` https://sitio.ejemplo.test/crear-contrasena#${token}. `,
+        `\nhttps://sitio.ejemplo.test/crear-contrasena#${token}\n`,
       );
       expect(enviados[0]!.texto).not.toMatch(/ajeno|otro\.ejemplo/);
     });
@@ -291,13 +291,13 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
 
     it('caso 108: si falla el envío, queda en el registro sin el correo ni el token', async () => {
       const { correo } = await crearCuenta();
-      vi.spyOn(app.get(CorreoService, { strict: false }), 'enviar').mockImplementation((c) => {
+      vi.spyOn(correos, 'enviar').mockImplementation((c) => {
         enviados.push(c);
         return Promise.reject(new Error(`Falló ${c.para}: ${c.texto}`));
       });
 
       const r = await pedir(correo);
-      await recuperacion.terminarEnvios();
+      await correos.terminarEnvios();
 
       tokenDelCorreo();
       expect(r.statusCode).toBe(202);
@@ -499,7 +499,7 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
       for (let i = 0; i < 3; i++) await pedirEnlace(correo);
 
       const r = await pedir(correo);
-      await recuperacion.terminarEnvios();
+      await correos.terminarEnvios();
 
       expect(r.statusCode).toBe(429);
       expect(Number(r.headers['retry-after'])).toBeGreaterThan(3_500);
@@ -551,21 +551,8 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
     const limites = new LimitesService();
     afterAll(() => limites.onModuleDestroy());
 
-    const baseEn = (tx: Tx) =>
-      new Proxy(tx, {
-        get: (cliente, nombre) =>
-          nombre === '$transaction'
-            ? (trabajo: (tx: Tx) => Promise<unknown>) => trabajo(tx)
-            : Reflect.get(cliente, nombre),
-      }) as PrismaService;
     const recuperacionEn = (tx: Tx) =>
-      new RecuperacionService(
-        baseEn(tx),
-        enlaces,
-        sesiones,
-        limites,
-        app.get(CorreoService, { strict: false }),
-      );
+      new RecuperacionService(baseEn(tx), enlaces, sesiones, limites, correos);
     const cambiarEn = (tx: Tx, token: string, contrasena = NUEVA) =>
       recuperacionEn(tx).cambiar({ token, contrasena }, ip);
     const entrarEn = (tx: Tx, correo: string) =>
@@ -709,9 +696,8 @@ describe('Recuperación con PostgreSQL (RF-56, RN-13, ADR-0021, sección 7)', ()
             await alterar(tx, id);
           },
           async (tx) => {
-            const servicio = recuperacionEn(tx);
-            servicio.solicitar(correo, ip);
-            await servicio.terminarEnvios();
+            recuperacionEn(tx).solicitar(correo, ip);
+            await correos.terminarEnvios();
           },
         );
 

@@ -3,7 +3,6 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { hash } from '@node-rs/argon2';
 import { vi } from 'vitest';
 import { CorreoService } from '../src/identidad/correo.service.js';
-import { RecuperacionService } from '../src/identidad/recuperacion.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { aplazada } from './soporte/aplazada.js';
 import { crearApp } from './soporte/crear-app.js';
@@ -75,8 +74,7 @@ describe('Recuperación de la contraseña (RF-56, RN-13, RNF-06)', () => {
       expect(escrito).not.toContain(dato);
   });
 
-  const terminarEnvios = (en = app) =>
-    en.get(RecuperacionService, { strict: false }).terminarEnvios();
+  const terminarEnvios = (en = app) => en.get(CorreoService, { strict: false }).terminarEnvios();
   const otraIp = () => `203.0.113.${++direcciones}`;
   const tras = (milisegundos: number) =>
     void vi.setSystemTime(new Date(INICIO.getTime() + milisegundos));

@@ -1,10 +1,4 @@
-import {
-  GoneException,
-  Injectable,
-  Logger,
-  ServiceUnavailableException,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { GoneException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { z } from 'zod';
 import { MINUTO } from '../comun/limite.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -42,10 +36,7 @@ export type CambioDeContrasena = z.infer<typeof esquemaCambio>;
 
 /** Recuperación de la contraseña de tutores y administradores (RF-56, RN-13; ADR-0021, sección 7). */
 @Injectable()
-export class RecuperacionService implements OnModuleDestroy {
-  private readonly registro = new Logger('Recuperación');
-  private readonly envios = new Set<Promise<void>>();
-
+export class RecuperacionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly enlaces: EnlacesService,
@@ -53,11 +44,6 @@ export class RecuperacionService implements OnModuleDestroy {
     private readonly limites: LimitesService,
     private readonly correo: CorreoService,
   ) {}
-
-  /** Al apagar la API, termina los envíos en curso antes de cerrar la conexión con la base. */
-  async onModuleDestroy(): Promise<void> {
-    await this.terminarEnvios();
-  }
 
   /**
    * Recibe la solicitud y vuelve de inmediato: ni la respuesta ni su demora dicen si el correo tiene
@@ -73,16 +59,10 @@ export class RecuperacionService implements OnModuleDestroy {
     const normalizado = normalizarCorreo(correo);
     this.limites.contarSolicitud(normalizado, ip);
 
-    const envio = this.enviarEnlace(normalizado)
-      // Sin el detalle: el error puede traer el correo o el enlace.
-      .catch(() => this.registro.error('No se pudo enviar un enlace de recuperación.'))
-      .finally(() => this.envios.delete(envio));
-    this.envios.add(envio);
-  }
-
-  /** Espera los envíos en curso y los que lleguen mientras espera. Nunca falla. */
-  async terminarEnvios(): Promise<void> {
-    while (this.envios.size > 0) await Promise.all(this.envios);
+    this.correo.enviarAparte(
+      this.enviarEnlace(normalizado),
+      'No se pudo enviar un enlace de recuperación.',
+    );
   }
 
   /** Cambia la contraseña y cierra las sesiones abiertas con la anterior. No abre una sesión. */
@@ -122,9 +102,9 @@ export class RecuperacionService implements OnModuleDestroy {
       para: correo,
       asunto: 'Cree una contraseña nueva',
       texto:
-        'Recibimos una solicitud para cambiar su contraseña. Abra este enlace para crear una nueva: ' +
-        `${this.enlaces.direccion(token)}. Sirve una sola vez, durante 1 hora. Si no la pidió, no haga ` +
-        'nada: su contraseña sigue igual.',
+        'Recibimos una solicitud para cambiar su contraseña. Abra este enlace para crear una nueva:\n' +
+        `${this.enlaces.direccion(token)}\n` +
+        'Sirve una sola vez, durante 1 hora. Si no la pidió, no haga nada: su contraseña sigue igual.',
     });
   }
 

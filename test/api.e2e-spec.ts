@@ -60,6 +60,7 @@ describe('API (e2e)', () => {
       '/v1/sesion-acceso/renovacion',
       '/v1/recuperacion-contrasena',
       '/v1/recuperacion-contrasena/cambio',
+      '/v1/usuarios',
     ]);
   });
 });

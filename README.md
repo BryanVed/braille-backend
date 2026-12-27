@@ -33,7 +33,7 @@ braille-backend/
 │  ├─ config/                 Variables de entorno validadas con Zod
 │  ├─ prisma/                 PrismaService (cliente compartido)
 │  ├─ comun/                  Errores Problem Details, validación de entradas, acceso y límites
-│  ├─ identidad/              Entrada, recuperación, sesiones, roles, límites y primer administrador
+│  ├─ identidad/              Entrada, recuperación, cuentas, sesiones, roles, límites y primer administrador
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
@@ -102,7 +102,23 @@ Es para tutores y administradores.
 - **Todavía no hay servicio de correo.** Fuera de producción, el correo se ve en la terminal de la API. Con
   `NODE_ENV=production`, también en el contenedor, la solicitud responde `503`.
 - El enlace usa el **primer** origen de `ORIGENES_WEB` y la página `/crear-contrasena`, que el sitio todavía
-  no tiene. El token es lo que va después de `#`, sin el punto final de la frase.
+  no tiene. El enlace va solo en su línea, sin punto. El token es lo que va después de `#`.
+
+## Crear cuentas de tutores y administradores
+
+`POST /v1/usuarios` crea la cuenta (RF-56). Solo la usa un administrador con la sesión abierta. Recibe:
+
+- `nombre` y `correo` de la persona.
+- `rol`: `TUTOR` o `ADMINISTRADOR`.
+- `autorizacion`: `confirmada`, que debe ser `true`, y `version`, la vigente en
+  `src/identidad/autorizacion-datos.ts`. **El sistema no guarda la prueba:** el equipo debe conservar el
+  formato firmado.
+
+La cuenta queda activa y sin contraseña. La persona la crea con un enlace de 24 horas que recibe en su
+correo. La respuesta no trae el enlace. Si se vence o el correo no llega, se pide otro con la recuperación.
+
+Con `NODE_ENV=production` responde `503` mientras no haya servicio de correo o el texto de la autorización
+sea ficticio.
 
 ## Comandos
 
@@ -160,7 +176,8 @@ Es para tutores y administradores.
 - [x] Contraseñas y comando del primer administrador (RF-56).
 - [x] Entrada con correo y contraseña, y límites de intentos (RF-56, RNF-06).
 - [x] Recuperación de la contraseña con un enlace de un solo uso (RF-56), sin servicio de correo real.
-- [ ] Módulo `identidad`: creación de tutores (RF-56), servicio de correo, registro del tutor (RF-43), código del estudiante (RF-30) y autoregistro de adultos (RF-38).
+- [x] Creación de tutores y administradores por un administrador (RF-56).
+- [ ] Módulo `identidad`: servicio de correo, registro del tutor (RF-43), código del estudiante (RF-30) y autoregistro de adultos (RF-38).
 - [ ] Módulo `contenidos`: módulos por series (RF-08).
 - [ ] Módulo `grupos`: cuentas de estudiantes (RF-27), grupos (RF-31), metodología y módulos asignados
       (RF-32a, RF-32b).

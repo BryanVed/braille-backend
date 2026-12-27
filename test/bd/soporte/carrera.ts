@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '../../../src/generated/prisma/client.js';
+import type { PrismaService } from '../../../src/prisma/prisma.service.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -30,6 +31,15 @@ export async function enCarrera<T>(
   });
   return pendiente!;
 }
+
+/** Una base para los servicios que abren su transacción: todo corre en la que controla `enCarrera`. */
+export const baseEn = (tx: Tx): PrismaService =>
+  new Proxy(tx, {
+    get: (cliente, nombre) =>
+      nombre === '$transaction'
+        ? (trabajo: (tx: Tx) => Promise<unknown>) => trabajo(tx)
+        : Reflect.get(cliente, nombre),
+  }) as PrismaService;
 
 async function pid(tx: Tx): Promise<number> {
   const [conexion] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
