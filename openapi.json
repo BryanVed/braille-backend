@@ -505,6 +505,180 @@
         ]
       }
     },
+    "/v1/estudiantes/registros-previos": {
+      "post": {
+        "description": "No recibe datos del menor. La respuesta trae un seudónimo generado, que se anota en el formato que firma el acudiente. Si lo hace un tutor, el estudiante queda vinculado con él. Un administrador puede elegir el tutor o dejarlo sin ninguno. Si se repite la petición, se crea otro registro.",
+        "operationId": "EstudiantesController_registrarMenor",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeRegistroPrevio"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "El registro previo quedó hecho.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistroPrevioCreado"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Se envió un dato del menor u otro que no se espera, o el tutor no es un identificador válido (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador, un tutor eligió el tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "409": {
+            "description": "La persona elegida no es un tutor con la cuenta activa (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Hace el registro previo de un estudiante menor de 18 años",
+        "tags": [
+          "estudiantes"
+        ]
+      }
+    },
+    "/v1/estudiantes/{id}/autorizacion-acudiente": {
+      "post": {
+        "description": "La cuenta sigue en registro previo hasta que se active. No recibe el nombre, el documento, el contacto ni ningún otro dato del acudiente.",
+        "operationId": "EstudiantesController_registrarAutorizacion",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutorizacionDelAcudiente"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "La autorización quedó registrada."
+          },
+          "400": {
+            "description": "Falta confirmar la firma, la versión no es la vigente, la fecha o el identificador no son válidos, o se envió un dato que no se espera (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay un estudiante con ese identificador (Problem Details)."
+          },
+          "409": {
+            "description": "Ya hay una autorización registrada, o la cuenta no es un registro previo (Problem Details)."
+          },
+          "503": {
+            "description": "Falta el texto definitivo de la autorización del acudiente (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Registra la autorización que firmó el acudiente de un menor",
+        "tags": [
+          "estudiantes"
+        ]
+      }
+    },
+    "/v1/estudiantes/{id}/activacion": {
+      "post": {
+        "description": "Lo hace un tutor del estudiante o un administrador, después de registrar la autorización del acudiente. El nombre reemplaza al seudónimo. El código de acceso está solo en esta respuesta.",
+        "operationId": "EstudiantesController_activar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeActivacion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "La cuenta quedó activa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstudianteCreado"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta un dato, no tiene el formato esperado, la persona tiene 18 años o más, o el identificador no es válido (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay un estudiante con ese identificador. Un tutor recibe la misma respuesta si no es suyo (Problem Details)."
+          },
+          "409": {
+            "description": "Falta la autorización vigente del acudiente, o la cuenta no es un registro previo (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Activa la cuenta de un menor con su nombre y su edad",
+        "tags": [
+          "estudiantes"
+        ]
+      }
+    },
     "/v1/estudiantes/{id}/codigo": {
       "post": {
         "description": "Lo pide un tutor del estudiante o un administrador. El código anterior deja de servir y se cierran las sesiones que abrió. El nuevo está solo en esta respuesta.",
@@ -1104,6 +1278,86 @@
           "id",
           "nombre"
         ]
+      },
+      "DatosDeRegistroPrevio": {
+        "default": {},
+        "type": "object",
+        "properties": {
+          "tutorId": {
+            "description": "Solo lo envía un administrador. Sin él, la cuenta queda sin tutor.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistroPrevioCreado": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seudonimo": {
+            "type": "string",
+            "example": "Colibrí 4827",
+            "description": "Lo genera el sistema, sin ningún dato del menor. Identifica el registro hasta que se active la cuenta."
+          }
+        },
+        "required": [
+          "id",
+          "seudonimo"
+        ]
+      },
+      "AutorizacionDelAcudiente": {
+        "type": "object",
+        "properties": {
+          "confirmada": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "El acudiente es el representante legal del menor y firmó la autorización."
+          },
+          "version": {
+            "type": "string",
+            "description": "La del formato que firmó el acudiente. Debe ser la vigente."
+          },
+          "fechaFirma": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "Desde el 1 de enero de 2026 hasta hoy, según el día en Colombia.",
+            "example": "2026-03-02"
+          }
+        },
+        "required": [
+          "confirmada",
+          "version",
+          "fechaFirma"
+        ],
+        "additionalProperties": false
+      },
+      "DatosDeActivacion": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Hasta 100 caracteres. No cuentan los espacios alrededor.",
+            "example": "Ana"
+          },
+          "edad": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 17
+          }
+        },
+        "required": [
+          "nombre",
+          "edad"
+        ],
+        "additionalProperties": false
       },
       "CodigoDeEstudiante": {
         "type": "object",
