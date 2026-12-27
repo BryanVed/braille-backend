@@ -330,15 +330,17 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
   describe('terminar el vínculo', () => {
     it.each(['un administrador', 'el mismo tutor'])('caso 171: lo termina %s', async (quien) => {
       const otro = await guardarPersona(['TUTOR']);
+      const otroEstudiante = await guardarPersona(['ESTUDIANTE']);
       await vincular();
       await vincular(estudiante, otro);
+      await vincular(otroEstudiante);
       const antes = await cuentaDe();
 
       const r = await terminar(quien === 'el mismo tutor' ? deTutor : deAdministrador);
 
       expect(r.statusCode).toBe(204);
       expect(r.body).toBe('');
-      expect(await lista()).toEqual([]);
+      expect(await lista()).toEqual([otroEstudiante]);
       expect(await lista(await abrirSesion(otro))).toEqual([estudiante]);
       // La fila queda, inactiva, y la cuenta no cambia.
       expect(await vinculosDe()).toHaveLength(2);
@@ -409,12 +411,16 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       expect((await cuentaDe(otra)).sesionesAcceso).toHaveLength(1);
     });
 
-    it('caso 173: si falla el cierre de las sesiones, el código anterior sigue', async () => {
+    it('caso 173: si algo falla, siguen el código anterior y sus sesiones', async () => {
       await vincular();
+      await abrirSesion(estudiante, 'CODIGO');
       const antes = await cuentaDe();
-      vi.spyOn(app.get(SesionesService, { strict: false }), 'cerrarTodas').mockRejectedValue(
-        new Error('caída'),
-      );
+      const sesiones = app.get(SesionesService, { strict: false });
+      const cerrarDeVerdad = sesiones.cerrarTodas.bind(sesiones);
+      vi.spyOn(sesiones, 'cerrarTodas').mockImplementation(async (...datos) => {
+        await cerrarDeVerdad(...datos);
+        throw new Error('caída');
+      });
 
       expect((await pedirCodigo()).statusCode).toBe(500);
       expect(await cuentaDe()).toEqual(antes);
@@ -478,7 +484,15 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       ['no es estudiante', vinculado(() => guardarPersona(['TUTOR']))],
     ];
     const ajenos: [string, () => Promise<string>][] = [
-      ['es de otro tutor', () => guardarPersona(['ESTUDIANTE'])],
+      [
+        'es de otro tutor',
+        async () => {
+          const id = await guardarPersona(['ESTUDIANTE']);
+          await vincular(id, await guardarPersona(['TUTOR']));
+          return id;
+        },
+      ],
+      ['no tiene tutor', () => guardarPersona(['ESTUDIANTE'])],
       ['ya no tiene el vínculo', vinculado(() => guardarPersona(['ESTUDIANTE']), false)],
       ['es una cuenta de prueba', cuentaDePrueba],
       ['es un registro previo ajeno', registroPrevio],
@@ -572,6 +586,19 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       expect(await db.usuario.count({ where: quedan })).toBe(0);
     });
 
+    it('las cuentas se bloquean por su identificador, sin importar en qué orden se pidan', async () => {
+      const [menor, mayor] = [estudiante, tutor].sort() as [string, string];
+      const identidad = app.get(IdentidadService, { strict: false });
+
+      await enCarrera(
+        db,
+        (tx) => identidad.bloquear(tx, [menor]),
+        (tx) => identidad.bloquear(tx, [mayor, menor]),
+        // Falla si la que espera ya tiene la otra: dos operaciones así se bloquearían entre ellas.
+        (tx) => tx.$queryRaw`SELECT id FROM "Usuario" WHERE id = ${mayor}::uuid FOR UPDATE NOWAIT`,
+      );
+    });
+
     it('casos 168, 175 y 176: por la API, todo a la vez y sin interbloqueos', async () => {
       const otro = await guardarPersona(['TUTOR', 'ESTUDIANTE']);
       const tambienTutor = await guardarPersona(['TUTOR', 'ESTUDIANTE']);
@@ -603,6 +630,8 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       const conDosRoles = await guardarPersona(['ADMINISTRADOR', 'TUTOR'], {
         nombreOSeudonimo: `${marca} B`,
       });
+      for (const letra of ['E', 'C', 'D'])
+        await guardarPersona(['TUTOR'], { nombreOSeudonimo: `${marca} ${letra}` });
       const conCorreo = await guardarPersona(['TUTOR'], {
         nombreOSeudonimo: `${marca} A`,
         correo,
@@ -616,7 +645,9 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
 
       expect(r.statusCode).toBe(200);
       const tutores: { id: string; nombre: string }[] = r.json();
-      expect(tutores.filter(({ nombre }) => nombre.startsWith(marca))).toEqual([
+      const creados = tutores.filter(({ nombre }) => nombre.startsWith(marca));
+      expect(creados.map(({ nombre }) => nombre.at(-1)).join('')).toBe('ABCDE');
+      expect(creados.slice(0, 2)).toEqual([
         { id: conCorreo, nombre: `${marca} A`, correo },
         { id: conDosRoles, nombre: `${marca} B`, correo: null },
       ]);
