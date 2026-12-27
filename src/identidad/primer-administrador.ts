@@ -8,6 +8,7 @@ import {
   normalizarContrasena,
   normalizarCorreo,
 } from './credenciales.js';
+import { faltasDeNombre, guardarCuenta } from './guardar-cuenta.js';
 import { Cancelado, type Terminal } from './terminal.js';
 
 export interface DatosDelAdministrador {
@@ -92,26 +93,8 @@ export async function guardarAdministrador(
   if (await tx.usuario.findUnique({ where: { correo }, select: { id: true } }))
     return 'correo-en-uso';
 
-  const ahora = new Date();
-  await tx.usuario.create({
-    data: {
-      nombreOSeudonimo: nombre,
-      correo,
-      contrasenaHash,
-      esMenorEdad: false,
-      estadoCuenta: 'ACTIVA',
-      fechaRegistro: ahora,
-      roles: { create: { rolId: rol.id, fechaAsignacion: ahora } },
-      autorizaciones: {
-        create: {
-          tipo: 'TRATAMIENTO_DATOS',
-          otorgadoPor: 'TITULAR',
-          versionFormato: versionAutorizacion,
-          fechaOtorgamiento: ahora,
-        },
-      },
-    },
-  });
+  const cuenta = { nombre, correo, contrasenaHash, rolId: rol.id, versionAutorizacion };
+  await guardarCuenta(tx, cuenta, new Date());
   return undefined;
 }
 
@@ -180,11 +163,6 @@ async function pedirDatos(terminal: Opciones['terminal']) {
       return { nombre, correo, contrasena };
     terminal.decir('Las dos contraseñas no coinciden. Escríbalas otra vez.');
   }
-}
-
-function faltasDeNombre(nombre: string): string[] {
-  if (!nombre) return ['Escriba su nombre.'];
-  return [...nombre].length > 100 ? ['Use 100 caracteres como máximo.'] : [];
 }
 
 async function aceptaAutorizacion(

@@ -279,6 +279,59 @@
           "recuperación de la contraseña"
         ]
       }
+    },
+    "/v1/usuarios": {
+      "post": {
+        "description": "La cuenta queda activa y sin contraseña. La persona recibe en su correo un enlace de un solo uso, que dura 24 horas, para crearla. La respuesta no lo incluye.",
+        "operationId": "UsuariosController_crear",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeCuenta"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "La cuenta quedó creada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CuentaCreada"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta un dato, no tiene el formato esperado o la autorización no es la vigente (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "409": {
+            "description": "El correo ya es de otra cuenta (Problem Details)."
+          },
+          "503": {
+            "description": "El envío de correos no está disponible, o falta el texto definitivo de la autorización (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Crea la cuenta de un tutor o de otro administrador",
+        "tags": [
+          "usuarios"
+        ]
+      }
     }
   },
   "info": {
@@ -445,6 +498,87 @@
           "contrasena"
         ],
         "additionalProperties": false
+      },
+      "DatosDeCuenta": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Hasta 100 caracteres. No cuentan los espacios alrededor.",
+            "example": "Ana"
+          },
+          "correo": {
+            "type": "string",
+            "description": "Un correo de hasta 254 caracteres. No distingue mayúsculas ni los espacios alrededor.",
+            "example": "nombre@ejemplo.com"
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "TUTOR",
+              "ADMINISTRADOR"
+            ]
+          },
+          "autorizacion": {
+            "type": "object",
+            "properties": {
+              "confirmada": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "description": "La persona ya autorizó el tratamiento de sus datos personales."
+              },
+              "version": {
+                "type": "string",
+                "description": "La del texto que autorizó la persona. Debe ser la vigente."
+              }
+            },
+            "required": [
+              "confirmada",
+              "version"
+            ],
+            "additionalProperties": false,
+            "description": "Autorización de tratamiento de datos personales (Ley 1581 de 2012)."
+          }
+        },
+        "required": [
+          "nombre",
+          "correo",
+          "rol",
+          "autorizacion"
+        ],
+        "additionalProperties": false
+      },
+      "CuentaCreada": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ana"
+          },
+          "correo": {
+            "type": "string",
+            "example": "nombre@ejemplo.com"
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "TUTOR",
+              "ADMINISTRADOR"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "correo",
+          "rol"
+        ]
       }
     }
   }

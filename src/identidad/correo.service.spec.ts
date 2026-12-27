@@ -1,10 +1,12 @@
+import { Logger } from '@nestjs/common';
+import { aplazada } from '../../test/soporte/aplazada.js';
 import type { Configuracion } from '../config/configuracion.js';
 import { CorreoService } from './correo.service.js';
 
 const CORREO = {
   para: 'ana@ejemplo.test',
   asunto: 'Cree una contraseña nueva',
-  texto: 'Abra este enlace: http://localhost:5173/crear-contrasena#token-ficticio.',
+  texto: 'Abra este enlace:\nhttp://localhost:5173/crear-contrasena#token-ficticio',
 };
 const crear = (entorno: Configuracion['entorno']) =>
   new CorreoService({ entorno } as Configuracion);
@@ -38,5 +40,31 @@ describe('Envío de correos (RF-56, E4-17)', () => {
     expect(correo.disponible).toBe(false);
     await expect(correo.enviar(CORREO)).rejects.toThrow('No hay un servicio de correo');
     expect(terminal).toEqual([]);
+  });
+
+  it('espera los trabajos en curso y los que llegan mientras espera', async () => {
+    const correo = crear('test');
+    const [uno, dos] = [aplazada(), aplazada()];
+    correo.enviarAparte(uno.promesa, 'aviso');
+
+    let termino = false;
+    const espera = correo.terminarEnvios().then(() => (termino = true));
+    correo.enviarAparte(dos.promesa, 'aviso');
+    for (const trabajo of [uno, dos]) {
+      expect(termino).toBe(false);
+      trabajo.resolver();
+      await new Promise(setImmediate);
+    }
+    await espera;
+  });
+
+  it('si un trabajo falla, solo deja el aviso en el registro', async () => {
+    const anotado = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    const correo = crear('test');
+
+    correo.enviarAparte(Promise.reject(new Error(`Falló ${CORREO.para}`)), 'No se pudo enviar.');
+    await correo.terminarEnvios();
+
+    expect(anotado.mock.calls).toEqual([['No se pudo enviar.']]);
   });
 });
