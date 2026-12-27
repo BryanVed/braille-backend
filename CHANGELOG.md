@@ -7,6 +7,7 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- `GET /v1/grupos/{id}`, `POST /v1/grupos/{id}/estudiantes` y `DELETE /v1/grupos/{id}/estudiantes/{estudianteId}`: un tutor ve un grupo suyo, y agrega o quita a sus estudiantes (RF-31, RN-21). Quitar vale solo para ese grupo, no borra nada y, si era el grupo principal del estudiante, lo deja sin ninguno. Un registro previo no entra en un grupo hasta que se active la cuenta (RN-05).
 - `POST /v1/grupos`, `GET /v1/grupos` y `PATCH /v1/grupos/{id}`: un tutor crea sus grupos, los ve y les cambia el nombre (RF-31, RN-21, RN-22). Un grupo nuevo queda vacío y con la metodología predeterminada. Con un grupo ajeno o inexistente responde el mismo `404`. Un administrador que no es tutor recibe `403`. Todavía no se agregan estudiantes.
 - Migración `nombre_de_grupo_unico`: un tutor no tiene dos grupos con el mismo nombre, y la API responde `409`. No distingue las mayúsculas, los espacios de más ni la forma Unicode de una tilde; las tildes sí distinguen. **Exige PostgreSQL 17** o posterior, por la intercalación `pg_c_utf8`.
 - Módulo `contenidos`, que por ahora solo dice cuál es la metodología predeterminada (ADR-0022).
@@ -53,6 +54,9 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Cambiado
 
+- Un estudiante es propio de un tutor si tiene un vínculo activo con él **o** está en un grupo suyo (RN-02). Vale para la lista, el código nuevo, la activación y el fin del vínculo.
+- `GET /v1/estudiantes` agrega `grupos` y, para un tutor, `tieneVinculo`. Un administrador recibe el tutor de cada grupo. La lista del administrador sale ahora de un solo instante, como la del tutor.
+- `DELETE /v1/estudiantes/{id}/tutores/{tutorId}`: si lo hace un administrador, el estudiante sale además de todos los grupos de ese tutor, en la misma transacción. Si lo hace el tutor, los grupos no cambian.
 - CORS admite `PATCH` para los orígenes de `ORIGENES_WEB`.
 - Una consulta (GET o HEAD) que se abre desde un enlace de otro sitio ya no extiende la sesión de acceso (ADR-0021, sección 4). Sigue exigiendo la sesión y el rol.
 - `ORIGENES_WEB` se valida al arrancar: una lista vacía o un origen con barra final, ruta o comodín detiene la API y dice cómo corregirlo. Antes se aceptaba, aunque nunca coincidía con el del navegador.

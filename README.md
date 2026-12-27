@@ -151,14 +151,23 @@ administradores. Recibe `nombre` (o seudónimo), `edad` y `autorizacion`, igual 
 
 ## Grupos
 
-Un tutor crea sus grupos y les cambia el nombre (RF-31). Todavía no se agregan estudiantes.
+Un tutor crea sus grupos y agrega a sus estudiantes (RF-31).
 
-| Operación               | Qué recibe | Qué hace                                                  |
-| ----------------------- | ---------- | --------------------------------------------------------- |
-| `POST /v1/grupos`       | `nombre`   | Crea un grupo vacío, con la metodología predeterminada    |
-| `GET /v1/grupos`        | —          | Lista los grupos de quien la pide                         |
-| `PATCH /v1/grupos/{id}` | `nombre`   | Cambia el nombre. Con un grupo de otro tutor, da un `404` |
+| Operación                                           | Qué recibe     | Qué hace                                                  |
+| --------------------------------------------------- | -------------- | --------------------------------------------------------- |
+| `POST /v1/grupos`                                   | `nombre`       | Crea un grupo vacío, con la metodología predeterminada    |
+| `GET /v1/grupos`                                    | —              | Lista los grupos de quien la pide                         |
+| `PATCH /v1/grupos/{id}`                             | `nombre`       | Cambia el nombre. Con un grupo de otro tutor, da un `404` |
+| `GET /v1/grupos/{id}`                               | —              | Muestra el grupo, con el nombre de cada estudiante        |
+| `POST /v1/grupos/{id}/estudiantes`                  | `estudianteId` | Agrega a un estudiante propio. Si ya está, no cambia nada |
+| `DELETE /v1/grupos/{id}/estudiantes/{estudianteId}` | —              | Lo quita solo de ese grupo. Repetirlo no cambia nada      |
 
+- **Estudiante propio:** tiene un vínculo activo con el tutor o está en un grupo suyo. Son dos relaciones
+  distintas: el tutor termina cada una por separado. Sin ninguna, deja de verlo, y solo un administrador
+  se lo puede asignar otra vez.
+- Un administrador no usa los grupos. Los ve en `GET /v1/estudiantes`. Cuando termina el vínculo de un
+  tutor, el estudiante sale también de todos los grupos de ese tutor.
+- Un registro previo se agrega después de activar la cuenta.
 - Un tutor no tiene dos grupos con el mismo nombre: responde `409`. No distingue
   las mayúsculas ni los espacios de más; las tildes sí.
 - La migración `nombre_de_grupo_unico` exige PostgreSQL 17 o posterior.
@@ -262,8 +271,8 @@ ningún dato del menor.
 - [x] Módulo `grupos`: crear estudiantes adultos y listarlos (RF-27).
 - [x] Módulo `grupos`: asignar tutores, generar un código nuevo y crear cuentas de prueba (RF-27).
 - [x] Módulo `grupos`: estudiantes menores de edad, con la autorización del acudiente (RF-27, RF-51).
-- [x] Módulo `grupos`: crear grupos, listarlos y cambiarles el nombre (RF-31).
-- [ ] Módulo `grupos`: estudiantes de cada grupo (RF-31), metodología y módulos asignados (RF-32a, RF-32b).
+- [x] Módulo `grupos`: grupos y sus estudiantes (RF-31).
+- [ ] Módulo `grupos`: metodología y módulos asignados (RF-32a, RF-32b).
 - [ ] Módulo `progreso`: intentos con reenvío seguro (RF-23), sesiones de práctica (RF-39a, RF-39b) y
       metas (RF-42).
 - [ ] Módulo `reportes`: panel del tutor (RF-33) y exportaciones (RF-25, RF-28).
