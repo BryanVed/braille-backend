@@ -31,8 +31,9 @@ export class CodigosService {
   }
 
   /**
-   * Hace el trabajo con un código nuevo. Si el índice único dice que ya es de otra cuenta, o es el
-   * que la cuenta tenía, lo repite con otro. El trabajo debe abrir su propia transacción: PostgreSQL aborta la que recibe el rechazo.
+   * Hace el trabajo con un código nuevo. Si el índice único dice que ya es de otra cuenta, o es el que la
+   * cuenta tenía, lo repite con otro. El trabajo debe abrir su propia transacción: PostgreSQL aborta la que
+   * recibe el rechazo.
    */
   async conCodigoNuevo<T>(trabajo: (codigo: CodigoNuevo) => Promise<T>): Promise<T> {
     for (let intento = 1; ; intento++) {

@@ -7,6 +7,10 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- `POST /v1/estudiantes/registros-previos`: un tutor o un administrador hace el registro previo de un menor de 18 años (RF-27, RN-05). No recibe datos del menor: solo quedan un seudónimo generado, la marca de menor, el rol y, si corresponde, el vínculo con el tutor. También en producción con el texto ficticio.
+- Seudónimo de una palabra y cuatro cifras, como «Colibrí 4827». Un bloqueo de PostgreSQL impide que dos registros simultáneos reciban el mismo. Si ya existe, se genera otro, con 5 intentos en total.
+- `POST /v1/estudiantes/{id}/autorizacion-acudiente`: un administrador registra que el acudiente firmó (RF-51, RN-05, RN-14). Guarda la versión, la fecha de la firma y quién la registró, y rechaza cualquier dato del acudiente. La fecha va desde el 1 de enero de 2026 hasta hoy en Colombia. Si ya hay una sin retirar, responde `409`. En producción responde `503` mientras el texto del acudiente sea ficticio.
+- `POST /v1/estudiantes/{id}/activacion`: un tutor del estudiante o un administrador envía el nombre y la edad, de 1 a 17 años (RF-27, RN-05). En una transacción quedan los datos, la cuenta activa, las preferencias iniciales y el código de acceso. Sin la autorización vigente responde `409` y no guarda nada.
 - Tutor de un estudiante (RF-27, RN-04, RN-21, ADR-0022): el administrador lo elige con `tutorId` en `POST /v1/estudiantes` o después, con `POST /v1/estudiantes/{id}/tutores`. Los tutores que ya tenía siguen. Si la persona elegida no es un tutor con la cuenta activa, responde `409`. Un tutor que elige un tutor recibe `403`.
 - `DELETE /v1/estudiantes/{id}/tutores/{tutorId}`: un administrador o el mismo tutor termina el vínculo. La fila queda, inactiva. Si no existe o ya terminó, el administrador recibe `204` y el tutor, `404`.
 - `GET /v1/tutores`: el administrador ve los tutores con cuenta activa (RF-27, RF-29).
@@ -18,7 +22,7 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 - Código de acceso de seis cifras (RN-06, ADR-0024). Está solo en la respuesta que lo crea; la base guarda su huella HMAC-SHA-256. Si ya es de otra cuenta, se genera otro, con 5 intentos en total. Todavía no abre una sesión: eso llega con RF-30.
 - Variable `SECRETO_CODIGOS`, de 32 caracteres como mínimo. **En producción es obligatoria:** sin ella no arrancan la API, la carga inicial ni el comando del primer administrador. En desarrollo hay un valor público por defecto. `docker-compose.yml` lleva ese mismo valor, porque la imagen corre como producción.
 - Módulo `grupos`, con los vínculos entre tutores y estudiantes (ADR-0022), e `IdentidadService`, el servicio público de `identidad`.
-- Texto ficticio propio para la autorización que da el acudiente, con su versión. Todavía no lo usa ninguna operación.
+- Texto ficticio propio para la autorización que da el acudiente, con su versión.
 - `POST /v1/usuarios`: un administrador crea la cuenta de un tutor o de otro administrador (RF-56, RF-29, RN-11, RN-14). En una transacción quedan la cuenta activa sin contraseña, el rol, la autorización de datos y un enlace de 24 horas, que llega al correo de la persona y no aparece en la respuesta. Un correo en uso responde `409`. En producción responde `503` mientras falte el servicio de correo o el texto definitivo de la autorización.
 - `POST /v1/recuperacion-contrasena`: pide un enlace de un solo uso, de 1 hora, para tutores y administradores (RF-56, RN-13, ADR-0021). Responde `202` siempre igual, sin esperar la búsqueda de la cuenta ni el envío. La base guarda solo la huella del token.
 - `POST /v1/recuperacion-contrasena/cambio`: crea la contraseña nueva con el enlace. En una transacción cambia la huella, invalida los demás enlaces de la cuenta y cierra las sesiones abiertas con contraseña. Un enlace que no sirve recibe siempre el mismo `410`. No abre una sesión.

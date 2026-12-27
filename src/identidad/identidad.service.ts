@@ -1,22 +1,34 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { hoyEnBogota } from '../comun/fecha.js';
+import { hoyEnBogota, inicioDelDiaEnBogota } from '../comun/fecha.js';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { exigirTextoDefinitivo } from './autorizacion-datos.js';
-import { campoAutorizacion, crearCampoNombre } from './campos-de-cuenta.js';
+import { exigirTextoDefinitivo, exigirTextoDelAcudiente } from './autorizacion-datos.js';
+import {
+  campoAutorizacion,
+  camposDeAutorizacionDelAcudiente,
+  crearCampoNombre,
+} from './campos-de-cuenta.js';
 import { CodigosService, CodigoSinCambio, type CodigoNuevo } from './codigos.service.js';
 import { guardarCuenta } from './guardar-cuenta.js';
+import { BLOQUEO_DE_SEUDONIMOS, generarSeudonimo } from './seudonimo.js';
 import { SesionesService } from './sesiones.service.js';
 
 const MAYORIA_DE_EDAD = 18;
 const EDAD_MAXIMA = 120;
 const EDAD_INVALIDA = `Escriba la edad en años, con números. Debe ser de ${MAYORIA_DE_EDAD} a ${EDAD_MAXIMA}.`;
 
+const EDAD_DE_MENOR_INVALIDA = `Escriba la edad en años, con números. Debe ser de 1 a ${MAYORIA_DE_EDAD - 1}.`;
+const INTENTOS_DE_SEUDONIMO = 5;
+
+const campoNombreDeEstudiante = crearCampoNombre(
+  'Escriba el nombre o el seudónimo del estudiante.',
+);
+
 /** Datos de un estudiante adulto (RF-27). */
 const camposDeEstudiante = {
-  nombre: crearCampoNombre('Escriba el nombre o el seudónimo del estudiante.'),
+  nombre: campoNombreDeEstudiante,
   edad: z
     .number({ error: EDAD_INVALIDA })
     .superRefine((edad, contexto) => {
@@ -32,6 +44,27 @@ const camposDeEstudiante = {
   autorizacion: campoAutorizacion,
 };
 export type DatosDeEstudiante = z.infer<z.ZodObject<typeof camposDeEstudiante>>;
+
+/** Datos de un menor, que solo se reciben al activar su cuenta (RN-05). */
+const camposDeActivacion = {
+  nombre: campoNombreDeEstudiante,
+  edad: z
+    .number({ error: EDAD_DE_MENOR_INVALIDA })
+    .superRefine((edad, contexto) => {
+      if (!Number.isInteger(edad) || edad < 1 || edad > EDAD_MAXIMA) {
+        contexto.addIssue(EDAD_DE_MENOR_INVALIDA);
+      } else if (edad >= MAYORIA_DE_EDAD) {
+        contexto.addIssue(
+          'Si la persona ya tiene 18 años, cree una cuenta de adulto con su propia autorización.',
+        );
+      }
+    })
+    .meta({ type: 'integer', minimum: 1, maximum: MAYORIA_DE_EDAD - 1 }),
+};
+export type DatosDeActivacion = z.infer<z.ZodObject<typeof camposDeActivacion>>;
+export type AutorizacionDelAcudiente = z.infer<
+  z.ZodObject<typeof camposDeAutorizacionDelAcudiente>
+>;
 
 /** Datos de una cuenta de prueba (RN-44). No es de nadie: sin edad ni autorización. */
 const camposDeCuentaDePrueba = {
@@ -63,6 +96,8 @@ export class IdentidadService {
   /** Reglas de los datos que recibe `crearEstudiante`. Con ellas arma `grupos` el cuerpo de su operación. */
   static readonly camposDeEstudiante = camposDeEstudiante;
   static readonly camposDeCuentaDePrueba = camposDeCuentaDePrueba;
+  static readonly camposDeAutorizacionDelAcudiente = camposDeAutorizacionDelAcudiente;
+  static readonly camposDeActivacion = camposDeActivacion;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -74,6 +109,11 @@ export class IdentidadService {
   /** Responde `503` en producción mientras el texto de la autorización sea el ficticio. */
   comprobarQueSePuedenCrear(): void {
     exigirTextoDefinitivo(this.configuracion);
+  }
+
+  /** Responde `503` en producción mientras el texto del acudiente sea el ficticio. */
+  comprobarQueSePuedeAutorizar(): void {
+    exigirTextoDelAcudiente(this.configuracion);
   }
 
   /** Ver `CodigosService.conCodigoNuevo`: el trabajo abre su propia transacción. */
@@ -122,6 +162,95 @@ export class IdentidadService {
       select: { id: true },
     });
     return id;
+  }
+
+  /**
+   * Guarda el registro previo de un menor: un seudónimo generado, la marca de menor y el rol (RN-05). Nada
+   * más, porque todavía no hay autorización. Las cuentas que use la transacción ya deben estar bloqueadas.
+   */
+  async registrarMenor(
+    tx: Prisma.TransactionClient,
+    creadorId: string,
+    ahora: Date,
+  ): Promise<{ id: string; seudonimo: string }> {
+    const seudonimo = await this.seudonimoLibre(tx);
+    const { id } = await tx.usuario.create({
+      data: {
+        nombreOSeudonimo: seudonimo,
+        esMenorEdad: true,
+        estadoCuenta: 'PREREGISTRO_MENOR',
+        creadoPor: { connect: { id: creadorId } },
+        fechaRegistro: ahora,
+        roles: {
+          create: {
+            rol: { connect: { nombre: 'estudiante' } },
+            fechaAsignacion: ahora,
+            asignadoPor: { connect: { id: creadorId } },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    return { id, seudonimo };
+  }
+
+  /** Nadie más guarda un registro previo hasta que termine la transacción: así no se repite. */
+  private async seudonimoLibre(tx: Prisma.TransactionClient): Promise<string> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BLOQUEO_DE_SEUDONIMOS}::bigint)`;
+    for (let intento = 1; intento <= INTENTOS_DE_SEUDONIMO; intento++) {
+      const seudonimo = generarSeudonimo();
+      const ocupado = await tx.usuario.count({ where: { nombreOSeudonimo: seudonimo } });
+      if (!ocupado) return seudonimo;
+    }
+    throw new Error('No se encontró un seudónimo libre');
+  }
+
+  /**
+   * Registra la autorización que firmó el acudiente (RN-14). No guarda ningún dato suyo. Solo hay una sin
+   * retirar: la segunda recibe `409`. La cuenta ya debe estar bloqueada.
+   */
+  async registrarAutorizacionDelAcudiente(
+    tx: Prisma.TransactionClient,
+    usuarioId: string,
+    { version, fechaFirma }: AutorizacionDelAcudiente,
+    registradoPorId: string,
+  ): Promise<void> {
+    const tipo = 'TRATAMIENTO_DATOS';
+    if (await tx.registroAutorizacion.count({ where: { usuarioId, tipo, fechaRetiro: null } })) {
+      throw new ConflictException('La autorización del acudiente ya está registrada.');
+    }
+    await tx.registroAutorizacion.create({
+      data: {
+        usuarioId,
+        tipo,
+        otorgadoPor: 'ACUDIENTE',
+        versionFormato: version,
+        fechaOtorgamiento: inicioDelDiaEnBogota(fechaFirma),
+        registradoPorId,
+      },
+    });
+  }
+
+  /**
+   * Convierte un registro previo en una cuenta activa, con las preferencias iniciales y el código (RN-05). El
+   * nombre reemplaza al seudónimo. No comprueba el estado ni la autorización. Va dentro de `conCodigoNuevo`.
+   */
+  async activarMenor(
+    tx: Prisma.TransactionClient,
+    id: string,
+    { nombre, edad }: DatosDeActivacion,
+    { huella }: CodigoNuevo,
+  ): Promise<void> {
+    await tx.usuario.update({
+      where: { id },
+      data: {
+        nombreOSeudonimo: nombre,
+        edadDeclarada: edad,
+        estadoCuenta: 'ACTIVA',
+        codigoAccesoHash: huella,
+        preferencia: { create: { actualizadoEn: new Date() } },
+      },
+    });
   }
 
   /**

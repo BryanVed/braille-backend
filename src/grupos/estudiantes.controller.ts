@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -14,15 +15,23 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Roles, SesionActual, type SesionVigente } from '../comun/acceso.js';
-import type { DatosDeCuentaDePrueba } from '../identidad/identidad.service.js';
+import type {
+  AutorizacionDelAcudiente,
+  DatosDeActivacion,
+  DatosDeCuentaDePrueba,
+} from '../identidad/identidad.service.js';
 import {
   campoEstudianteId,
   campoId,
+  esquemaActivacion,
+  esquemaAutorizacionDelAcudiente,
   esquemaCuentaDePrueba,
   esquemaEstudiante,
+  esquemaRegistroPrevio,
   esquemaTutorPorAsignar,
   GruposService,
   type EstudiantePorCrear,
+  type RegistroPrevio,
   type TutorPorAsignar,
 } from './grupos.service.js';
 
@@ -50,6 +59,18 @@ export class CuentaDePruebaCreada {
 
   @ApiProperty({ example: 'Ana' })
   nombre!: string;
+}
+
+export class RegistroPrevioCreado {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({
+    example: 'Colibrí 4827',
+    description:
+      'Lo genera el sistema, sin ningún dato del menor. Identifica el registro hasta que se active la cuenta.',
+  })
+  seudonimo!: string;
 }
 
 export class EstudianteCreado {
@@ -175,6 +196,100 @@ export class EstudiantesController {
     @SesionActual() sesion: SesionVigente,
   ): Promise<CuentaDePruebaCreada> {
     return this.grupos.crearCuentaDePrueba(datos, sesion);
+  }
+
+  @Post('registros-previos')
+  @Roles('TUTOR', 'ADMINISTRADOR')
+  @ApiOperation({
+    summary: 'Hace el registro previo de un estudiante menor de 18 años',
+    description:
+      'No recibe datos del menor. La respuesta trae un seudónimo generado, que se anota en el formato que ' +
+      'firma el acudiente. Si lo hace un tutor, el estudiante queda vinculado con él. Un administrador puede ' +
+      'elegir el tutor o dejarlo sin ninguno. Si se repite la petición, se crea otro registro.',
+  })
+  @ApiBody({ required: false })
+  @ApiCreatedResponse({
+    type: RegistroPrevioCreado,
+    description: 'El registro previo quedó hecho.',
+  })
+  @ApiBadRequestResponse({
+    description: 'Se envió un dato del menor u otro que no se espera (Problem Details).',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'La sesión no es de un tutor ni de un administrador, un tutor eligió el tutor, o la petición viene de ' +
+      'un sitio no autorizado (Problem Details).',
+  })
+  @ApiConflictResponse({
+    description: 'La persona elegida no es un tutor con la cuenta activa (Problem Details).',
+  })
+  registrarMenor(
+    @Body({ schema: esquemaRegistroPrevio }) datos: RegistroPrevio,
+    @SesionActual() sesion: SesionVigente,
+  ): Promise<RegistroPrevioCreado> {
+    return this.grupos.registrarMenor(datos, sesion);
+  }
+
+  @Post(':id/autorizacion-acudiente')
+  @HttpCode(204)
+  @Roles('ADMINISTRADOR')
+  @ApiOperation({
+    summary: 'Registra la autorización que firmó el acudiente de un menor',
+    description:
+      'La cuenta sigue en registro previo hasta que se active. No recibe el nombre, el documento, el contacto ' +
+      'ni ningún otro dato del acudiente.',
+  })
+  @ApiNoContentResponse({ description: 'La autorización quedó registrada.' })
+  @ApiBadRequestResponse({
+    description:
+      'Falta confirmar la firma, la versión no es la vigente, la fecha no es válida o se envió un dato que ' +
+      'no se espera (Problem Details).',
+  })
+  @ApiForbiddenResponse({ description: SOLO_ADMINISTRADOR })
+  @ApiNotFoundResponse({
+    description: 'No hay un estudiante con ese identificador (Problem Details).',
+  })
+  @ApiConflictResponse({
+    description:
+      'Ya hay una autorización registrada, o la cuenta no es un registro previo (Problem Details).',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Falta el texto definitivo de la autorización del acudiente (Problem Details).',
+  })
+  registrarAutorizacion(
+    @Param('id', { schema: campoEstudianteId }) id: string,
+    @Body({ schema: esquemaAutorizacionDelAcudiente }) datos: AutorizacionDelAcudiente,
+    @SesionActual() sesion: SesionVigente,
+  ): Promise<void> {
+    return this.grupos.registrarAutorizacion(id, datos, sesion);
+  }
+
+  @Post(':id/activacion')
+  @HttpCode(200)
+  @Roles('TUTOR', 'ADMINISTRADOR')
+  @ApiOperation({
+    summary: 'Activa la cuenta de un menor con su nombre y su edad',
+    description:
+      'Lo hace un tutor del estudiante o un administrador, después de registrar la autorización del ' +
+      'acudiente. El nombre reemplaza al seudónimo. El código de acceso está solo en esta respuesta.',
+  })
+  @ApiOkResponse({ type: EstudianteCreado, description: 'La cuenta quedó activa.' })
+  @ApiBadRequestResponse({
+    description:
+      'Falta un dato, no tiene el formato esperado o la persona tiene 18 años o más (Problem Details).',
+  })
+  @ApiForbiddenResponse({ description: SIN_PERMISO })
+  @ApiNotFoundResponse({ description: NO_ENCONTRADO })
+  @ApiConflictResponse({
+    description:
+      'Falta la autorización vigente del acudiente, o la cuenta no es un registro previo (Problem Details).',
+  })
+  activar(
+    @Param('id', { schema: campoEstudianteId }) id: string,
+    @Body({ schema: esquemaActivacion }) datos: DatosDeActivacion,
+    @SesionActual() sesion: SesionVigente,
+  ): Promise<EstudianteCreado> {
+    return this.grupos.activar(id, datos, sesion);
   }
 
   @Post(':id/codigo')

@@ -31,11 +31,24 @@ export const AUTORIZACION_ACUDIENTE: AutorizacionDatos = {
 };
 
 /** Impide crear cuentas en producción mientras falte el texto definitivo del titular. */
-export function exigirTextoDefinitivo({ entorno }: Configuracion): void {
-  if (entorno === 'production' && AUTORIZACION_DATOS.esFicticia) {
-    throw new ServiceUnavailableException(
-      'Todavía no se pueden crear cuentas: falta el texto definitivo de la autorización de ' +
-        'datos. No se creó la cuenta.',
-    );
-  }
+export function exigirTextoDefinitivo(configuracion: Configuracion): void {
+  exigir(
+    AUTORIZACION_DATOS,
+    'Todavía no se pueden crear cuentas: falta el texto definitivo de la autorización de ' +
+      'datos. No se creó la cuenta.',
+    configuracion,
+  );
+}
+
+/** Lo mismo con el del acudiente. El registro previo no lo necesita: no tiene datos del menor. */
+export function exigirTextoDelAcudiente(configuracion: Configuracion): void {
+  exigir(
+    AUTORIZACION_ACUDIENTE,
+    'Todavía no se puede registrar la autorización: falta el texto definitivo. No se guardó nada.',
+    configuracion,
+  );
+}
+
+function exigir({ esFicticia }: AutorizacionDatos, siFalta: string, { entorno }: Configuracion) {
+  if (entorno === 'production' && esFicticia) throw new ServiceUnavailableException(siFalta);
 }

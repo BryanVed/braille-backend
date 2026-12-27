@@ -148,6 +148,28 @@ administradores. Recibe `nombre` (o seudónimo), `edad` y `autorizacion`, igual 
 - Un tutor recibe el mismo `404` si el estudiante no existe o no es suyo.
 - La cuenta de prueba no lleva tutor ni código, y se puede crear en producción con el texto ficticio.
 
+## Estudiantes menores de 18 años
+
+La cuenta pasa por tres pasos (RF-27, RF-51). Antes de la autorización del acudiente, la base no guarda
+ningún dato del menor.
+
+| Paso | Operación                                          | Quién                            | Recibe                                |
+| ---- | -------------------------------------------------- | -------------------------------- | ------------------------------------- |
+| 1    | `POST /v1/estudiantes/registros-previos`           | Tutor o administrador            | Nada, o `tutorId` si es administrador |
+| 2    | `POST /v1/estudiantes/{id}/autorizacion-acudiente` | Administrador                    | `confirmada`, `version`, `fechaFirma` |
+| 3    | `POST /v1/estudiantes/{id}/activacion`             | Un tutor suyo o un administrador | `nombre` y `edad`, de 1 a 17          |
+
+- El paso 1 responde con un seudónimo, como «Colibrí 4827», que se anota en el formato del acudiente. Sale al
+  azar. Se puede hacer en producción con el texto ficticio.
+- El paso 2 no recibe ningún dato del acudiente. `fechaFirma` va desde el 1 de enero de 2026 hasta hoy, según
+  el día en Colombia. En producción responde `503` mientras el texto del acudiente sea ficticio.
+- El paso 3 reemplaza el seudónimo por el nombre y responde con el **código de acceso**, que no se puede volver
+  a consultar.
+- **Seudónimos repetidos:** dos registros previos abiertos nunca comparten el suyo. Al activar una cuenta, el
+  seudónimo queda libre: otro registro podría recibirlo y coincidir con un formato firmado antiguo.
+- **Autorización vencida:** la renovación todavía no existe. Un registro previo con una autorización vencida y
+  sin retirar no se puede activar ni volver a autorizar. Hoy ninguna operación pone una fecha de vencimiento.
+
 ## Secreto de los códigos
 
 `SECRETO_CODIGOS` es la clave con la que se calcula la huella de los códigos de acceso (ADR-0024).
@@ -179,8 +201,8 @@ administradores. Recibe `nombre` (o seudónimo), `edad` y `autorizacion`, igual 
 
 - `openapi.json` es la fuente de verdad de la API. Después de cambiar un endpoint, ejecuten
   `pnpm openapi:exportar` y suban el archivo en el mismo PR: el CI falla si quedó desactualizado.
-- El frontend genera sus tipos desde ese archivo con `openapi-typescript`; así, un cambio que rompa
-  al frontend aparece como error de compilación allá y no en producción.
+- El frontend generará sus tipos desde ese archivo; así, un cambio que lo rompa aparece como error de
+  compilación allá y no en producción. La herramienta todavía no está elegida.
 - Un cambio incompatible (quitar un campo, cambiar su significado) va en una nueva versión de la
   ruta (`/v2/...`), no sobre `/v1`.
 
@@ -195,7 +217,7 @@ administradores. Recibe `nombre` (o seudónimo), `edad` y `autorizacion`, igual 
   _upsert_; reenviar un intento después de perder la red no lo duplica.
 - **Privacidad:** datos mínimos (sin documento de identidad), seudónimos en los reportes de
   investigación y consentimiento informado (Ley 1581 de 2012).
-- Ramas cortas, _Conventional Commits_ y PR revisado por el otro integrante, con el CI en verde.
+- Ramas cortas, _Conventional Commits_ y PR con el CI en verde. La revisión del otro integrante es opcional.
 
 ## Despliegue en Railway
 
@@ -221,7 +243,8 @@ administradores. Recibe `nombre` (o seudónimo), `edad` y `autorizacion`, igual 
 - [ ] Módulo `contenidos`: módulos por series (RF-08).
 - [x] Módulo `grupos`: crear estudiantes adultos y listarlos (RF-27).
 - [x] Módulo `grupos`: asignar tutores, generar un código nuevo y crear cuentas de prueba (RF-27).
-- [ ] Módulo `grupos`: estudiantes menores de edad (RF-27), grupos (RF-31), metodología y módulos asignados (RF-32a, RF-32b).
+- [x] Módulo `grupos`: estudiantes menores de edad, con la autorización del acudiente (RF-27, RF-51).
+- [ ] Módulo `grupos`: grupos (RF-31), metodología y módulos asignados (RF-32a, RF-32b).
 - [ ] Módulo `progreso`: intentos con reenvío seguro (RF-23), sesiones de práctica (RF-39a, RF-39b) y
       metas (RF-42).
 - [ ] Módulo `reportes`: panel del tutor (RF-33) y exportaciones (RF-25, RF-28).
