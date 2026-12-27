@@ -60,6 +60,10 @@ describe('Cuentas de estudiantes (RF-27, RF-29, RNF-05, RNF-06)', () => {
   const falta = (campo: string, mensaje: string) => ({ campo, mensaje });
   const SIN_NOMBRE = falta('nombre', 'Escriba el nombre o el seudónimo del estudiante.');
   const SIN_EDAD = falta('edad', 'Escriba la edad en años, con números. Debe ser de 18 a 120.');
+  const SIN_TUTOR = falta(
+    'tutorId',
+    'Esa persona no puede ser tutora de este estudiante. Elija a otra de la lista.',
+  );
   const MENOR = falta(
     'edad',
     'Para menores de 18 años, haga primero el registro previo. No se guardó ningún dato.',
@@ -147,7 +151,8 @@ describe('Cuentas de estudiantes (RF-27, RF-29, RNF-05, RNF-06)', () => {
     ['trae el correo', { ...DATOS, correo: 'valor-raro@ejemplo.test' }, [deMas('cuerpo')]],
     ['trae el documento', { ...DATOS, documento: 'valor-raro' }, [deMas('cuerpo')]],
     ['trae las preferencias', { ...DATOS, preferencias: {} }, [deMas('cuerpo')]],
-    ['elige un tutor', { ...DATOS, tutorId: randomUUID() }, [deMas('cuerpo')]],
+    ['el tutor no es un identificador', { ...DATOS, tutorId: 'valor-raro' }, [SIN_TUTOR]],
+    ['el tutor es nulo', { ...DATOS, tutorId: null }, [SIN_TUTOR]],
     ['está vacío', {}, [SIN_NOMBRE, SIN_EDAD, confirme('autorizacion')]],
     [
       'el cuerpo es una lista',
@@ -251,7 +256,7 @@ describe('Cuentas de estudiantes (RF-27, RF-29, RNF-05, RNF-06)', () => {
       expect(operacion.summary).toBeTruthy();
       expect(operacion.security).toEqual([{ cookie: [] }]);
     }
-    expect(Object.keys(post.responses).sort()).toEqual(['201', '400', '401', '403', '503']);
+    expect(Object.keys(post.responses).sort()).toEqual(['201', '400', '401', '403', '409', '503']);
     expect(Object.keys(get.responses).sort()).toEqual(['200', '401', '403']);
     expect(post.requestBody).toMatchObject({
       required: true,
@@ -269,7 +274,12 @@ describe('Cuentas de estudiantes (RF-27, RF-29, RNF-05, RNF-06)', () => {
         autorizacion: { type: 'object', required: ['confirmada', 'version'] },
       },
     });
-    expect(Object.keys(DatosDeEstudiante.properties)).toEqual(['nombre', 'edad', 'autorizacion']);
+    expect(Object.keys(DatosDeEstudiante.properties)).toEqual([
+      'nombre',
+      'edad',
+      'autorizacion',
+      'tutorId',
+    ]);
     expect(post.responses['201'].content['application/json'].schema).toEqual({
       $ref: '#/components/schemas/EstudianteCreado',
     });

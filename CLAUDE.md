@@ -28,7 +28,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   RF-52 (eliminar o anonimizar una cuenta) y RF-56 (acceso del tutor y del administrador, recuperación
   y creación directa de tutores). Los contenidos salen de RF-08 (series) y de la tabla
   del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29, la carga inicial de RF-08,
-  RF-56, sin servicio de correo real, y de RF-27 los estudiantes adultos. Todo sin pantallas.
+  RF-56, sin servicio de correo real, y de RF-27 los estudiantes adultos, sus tutores, el código y la
+  cuenta de prueba. Todo sin pantallas.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
@@ -36,7 +37,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de errores,
   OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de datos, el
-  módulo `grupos` (crear y listar estudiantes) y el módulo `identidad`: entrada con correo y contraseña,
+  módulo `grupos` (estudiantes, sus tutores y su código) y el módulo `identidad`: entrada con correo y contraseña,
   sesiones de acceso, control por rol, límites de intentos, recuperación de la contraseña, creación de
   tutores y administradores, y el comando del primer administrador. Falta el servicio de correo.
 - Los PR de esta etapa llevan la etiqueta **`prototipo`** en GitHub (también en `braille-frontend`);
@@ -66,7 +67,8 @@ src/
 │                           entrada.service.ts, limites.service.ts, credenciales.ts y crear-administrador.ts;
 │                           recuperacion.service.ts, enlaces.service.ts, correo.service.ts y token.ts;
 │                           cuentas.service.ts y guardar-cuenta.ts, para /v1/usuarios;
-│                           identidad.service.ts (servicio público), codigos.service.ts y campos-de-cuenta.ts
+│                           identidad.service.ts (servicio público), codigos.service.ts y campos-de-cuenta.ts;
+│                           tutores.controller.ts, para /v1/tutores
 ├── grupos/                 grupos.service.ts y /v1/estudiantes: vínculos entre tutores y estudiantes
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
@@ -206,7 +208,7 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un
   PostgreSQL local, en `braille_pruebas`, que tiene el catálogo vacío. Cada caso se revierte; solo guardan filas las de concurrencia, cuyo
   orden fijan los bloqueos y no una espera fija (`sesiones.bd-spec.ts`).
-- La API completa con base real (`acceso`, `entrada`, `recuperacion`, `usuarios` y `estudiantes.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo cargado.
+- La API completa con base real (`acceso`, `entrada`, `recuperacion`, `usuarios`, `estudiantes` y `tutores-y-codigo.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo cargado.
   Guarda filas: cada prueba crea sus personas. `pnpm test:bd` crea las tres bases si faltan y no borra nada.
 - El comando del primer administrador (`primer-administrador.bd-spec.ts`) usa `braille_pruebas_comando`. Como
   solo funciona sin administradores, cada prueba pasa antes a tutores los que dejaron las anteriores.
@@ -257,11 +259,18 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   administrador. La respuesta nunca trae el enlace. En producción, el texto ficticio también responde `503`. El `409` sale de la restricción única
   del correo (`Usuario_correo_key`), no de una búsqueda: otro dato repetido sigue siendo `500`.
 - **Crear estudiantes** (`grupos.service.ts`): `grupos` abre la transacción y crea el vínculo; `identidad`
-  escribe la cuenta. Quien tiene los roles de tutor y administrador actúa como administrador. Los textos de
+  escribe la cuenta. Antes se bloquea la cuenta de quien crea, junto con la del tutor elegido. Quien tiene los roles de tutor y administrador actúa como administrador. Los textos de
   la autorización son dos, con versiones distintas: `AUTORIZACION_DATOS` (titular) y `AUTORIZACION_ACUDIENTE`.
+- **Operar sobre un estudiante** (`grupos.service.ts`): toda operación que cambie sus vínculos o su código empieza
+  por `bloquearEstudiante`, dentro de la transacción. Bloquea las cuentas por `id` ascendente
+  (`IdentidadService.bloquear`) y da el mismo `404` si el estudiante no existe o es ajeno. Si necesita otra
+  cuenta, se bloquea en esa misma llamada, no después. El `403` va antes de consultar la base.
+- **Cuenta de prueba** (RN-44): no lleva autorización, código ni tutor, y es la única que se crea en producción
+  con el texto ficticio. `guardarCuenta` siempre guarda una autorización: no la usa.
 - **Código del estudiante** (`identidad/codigos.service.ts`, ADR-0024): la base guarda solo la huella HMAC, y el
   texto va únicamente en la respuesta que lo crea. La unicidad la decide `uq_usuario_codigo_acceso`: todo
-  lo que guarde un código va dentro de `conCodigoNuevo`, que repite la transacción completa con otro.
+  lo que guarde un código va dentro de `conCodigoNuevo`, que repite la transacción completa con otro. El índice no
+  rechaza el que la cuenta ya tenía: para eso está `CodigoSinCambio`.
 - **Contraseñas** (`identidad/credenciales.ts`): `faltasDeContrasena` dice todo lo que falta y solo se usa al
   crearlas, nunca al entrar. Regla decidida por Bryan Vera: de 8 a 128 caracteres, una mayúscula y un
   símbolo. `crearHuella` y `coincide` normalizan el texto (NFC): no llamar a `@node-rs/argon2` en otro lugar.

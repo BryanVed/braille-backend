@@ -12,6 +12,9 @@ export interface CodigoNuevo {
   huella: string;
 }
 
+/** El código que salió es el que la cuenta ya tenía: el índice único no lo rechaza. */
+export class CodigoSinCambio extends Error {}
+
 /** Códigos de acceso de los estudiantes (RN-06, ADR-0024). Es interno de `identidad`. */
 @Injectable()
 export class CodigosService {
@@ -28,8 +31,8 @@ export class CodigosService {
   }
 
   /**
-   * Hace el trabajo con un código nuevo. Si el índice único dice que ya es de otra cuenta, lo repite con
-   * otro. El trabajo debe abrir su propia transacción: PostgreSQL aborta la que recibe el rechazo.
+   * Hace el trabajo con un código nuevo. Si el índice único dice que ya es de otra cuenta, o es el
+   * que la cuenta tenía, lo repite con otro. El trabajo debe abrir su propia transacción: PostgreSQL aborta la que recibe el rechazo.
    */
   async conCodigoNuevo<T>(trabajo: (codigo: CodigoNuevo) => Promise<T>): Promise<T> {
     for (let intento = 1; ; intento++) {
@@ -37,8 +40,9 @@ export class CodigosService {
       try {
         return await trabajo({ texto, huella: this.huella(texto) });
       } catch (error) {
-        const estaOcupado = esDatoRepetido(error, 'uq_usuario_codigo_acceso');
-        if (!estaOcupado || intento === INTENTOS) throw error;
+        const pideOtro =
+          error instanceof CodigoSinCambio || esDatoRepetido(error, 'uq_usuario_codigo_acceso');
+        if (!pideOtro || intento === INTENTOS) throw error;
       }
     }
   }

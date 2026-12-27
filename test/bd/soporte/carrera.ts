@@ -6,12 +6,14 @@ type Tx = Prisma.TransactionClient;
 /**
  * Corre `primera` y, sin confirmarla, lanza `segunda` en otra conexión. Confirma cuando PostgreSQL
  * informa que esa conexión espera a la primera. Si no llega a esperar, falla: el plazo lo ponen las
- * transacciones, que Prisma cancela a los 5 segundos.
+ * transacciones, que Prisma cancela a los 5 segundos. `mientras` corre en la primera, cuando la segunda ya
+ * espera.
  */
 export async function enCarrera<T>(
   db: PrismaClient,
   primera: (tx: Tx) => Promise<unknown>,
   segunda: (tx: Tx) => Promise<T>,
+  mientras?: (tx: Tx) => Promise<unknown>,
 ): Promise<T> {
   let pendiente: Promise<T> | undefined;
   await db.$transaction(async (tx) => {
@@ -28,6 +30,7 @@ export async function enCarrera<T>(
     const bloquea = await pid(tx);
     while (!(await espera(db, conexion, bloquea)))
       if (termino) throw new Error('La segunda operación no esperó a la primera.');
+    await mientras?.(tx);
   });
   return pendiente!;
 }
@@ -40,6 +43,23 @@ export const baseEn = (tx: Tx): PrismaService =>
         ? (trabajo: (tx: Tx) => Promise<unknown>) => trabajo(tx)
         : Reflect.get(cliente, nombre),
   }) as PrismaService;
+
+/**
+ * Para un servicio que repite su transacción si el código ya es de otra cuenta. El primer intento corre en la
+ * que controla `enCarrera`, y PostgreSQL la aborta. Los siguientes abren la suya, como en la API.
+ */
+export function soloLaPrimeraVezEn(db: PrismaService, tx: Tx): PrismaService {
+  const base = baseEn(tx);
+  let usada = false;
+  return new Proxy(db, {
+    get(real, nombre) {
+      const de = nombre === '$transaction' && !usada ? base : real;
+      if (nombre === '$transaction') usada = true;
+      const valor: unknown = Reflect.get(de, nombre);
+      return typeof valor === 'function' ? valor.bind(de) : valor;
+    },
+  });
+}
 
 async function pid(tx: Tx): Promise<number> {
   const [conexion] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;

@@ -7,6 +7,12 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- Tutor de un estudiante (RF-27, RN-04, RN-21, ADR-0022): el administrador lo elige con `tutorId` en `POST /v1/estudiantes` o después, con `POST /v1/estudiantes/{id}/tutores`. Los tutores que ya tenía siguen. Si la persona elegida no es un tutor con la cuenta activa, responde `409`. Un tutor que elige un tutor recibe `403`.
+- `DELETE /v1/estudiantes/{id}/tutores/{tutorId}`: un administrador o el mismo tutor termina el vínculo. La fila queda, inactiva. Si no existe o ya terminó, el administrador recibe `204` y el tutor, `404`.
+- `GET /v1/tutores`: el administrador ve los tutores con cuenta activa (RF-27, RF-29).
+- `POST /v1/estudiantes/{id}/codigo`: un tutor del estudiante o un administrador genera un código nuevo (RN-06, ADR-0021). El anterior deja de servir y se borran, en la misma transacción, las sesiones abiertas con código.
+- `POST /v1/estudiantes/cuentas-de-prueba`: el administrador crea una cuenta ficticia, sin edad, autorización, código ni tutor (RN-41, RN-44). También en producción con el texto ficticio. No admite después un tutor ni un código.
+- Un tutor recibe el mismo `404` si el estudiante no existe, está suprimido o no es suyo (RF-29, RN-02).
 - `POST /v1/estudiantes`: un tutor o un administrador crea la cuenta de un estudiante de 18 años o más (RF-27, RN-04, RN-14). En una transacción quedan la cuenta activa, el rol, la autorización de datos del titular, las preferencias iniciales, el código de acceso y, si la crea un tutor, el vínculo con él. Con menos de 18 años responde `400` y no guarda nada. En producción responde `503` mientras el texto de la autorización sea ficticio.
 - `GET /v1/estudiantes`: el tutor ve los que tienen un vínculo activo con él; el administrador, todos, con sus tutores (RF-29, RN-02).
 - Código de acceso de seis cifras (RN-06, ADR-0024). Está solo en la respuesta que lo crea; la base guarda su huella HMAC-SHA-256. Si ya es de otra cuenta, se genera otro, con 5 intentos en total. Todavía no abre una sesión: eso llega con RF-30.

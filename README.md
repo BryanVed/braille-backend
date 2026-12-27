@@ -128,11 +128,25 @@ administradores. Recibe `nombre` (o seudónimo), `edad` y `autorizacion`, igual 
 
 - La respuesta trae el **código de acceso**, de seis cifras. No se puede volver a consultar: la base guarda
   solo su huella (ADR-0024). Todavía no sirve para entrar.
-- Si la crea un tutor, el estudiante queda vinculado con él. Si la crea un administrador, queda sin tutor.
+- Si la crea un tutor, el estudiante queda vinculado con él. Un administrador puede elegir el
+  tutor con `tutorId`, o dejarla sin ninguno.
 - Si la red falla y se repite la petición, quedan dos cuentas.
 - Con `NODE_ENV=production` responde `503` mientras el texto de la autorización sea ficticio.
 
 `GET /v1/estudiantes` lista los estudiantes del tutor. Un administrador los ve todos.
+
+## Tutores, código nuevo y cuenta de prueba
+
+| Operación                                       | Quién                              | Qué hace                                              |
+| ----------------------------------------------- | ---------------------------------- | ----------------------------------------------------- |
+| `GET /v1/tutores`                               | Administrador                      | Lista los tutores que se pueden asignar               |
+| `POST /v1/estudiantes/{id}/tutores`             | Administrador                      | Asigna el `tutorId`. Los demás tutores siguen         |
+| `DELETE /v1/estudiantes/{id}/tutores/{tutorId}` | Ese mismo tutor o un administrador | Termina el vínculo. No borra nada                     |
+| `POST /v1/estudiantes/{id}/codigo`              | Un tutor suyo o un administrador   | Da un código nuevo y cierra las sesiones del anterior |
+| `POST /v1/estudiantes/cuentas-de-prueba`        | Administrador                      | Crea una cuenta ficticia, con solo un `nombre`        |
+
+- Un tutor recibe el mismo `404` si el estudiante no existe o no es suyo.
+- La cuenta de prueba no lleva tutor ni código, y se puede crear en producción con el texto ficticio.
 
 ## Secreto de los códigos
 
@@ -206,8 +220,8 @@ administradores. Recibe `nombre` (o seudónimo), `edad` y `autorizacion`, igual 
 - [ ] Módulo `identidad`: servicio de correo, registro del tutor (RF-43), código del estudiante (RF-30) y autoregistro de adultos (RF-38).
 - [ ] Módulo `contenidos`: módulos por series (RF-08).
 - [x] Módulo `grupos`: crear estudiantes adultos y listarlos (RF-27).
-- [ ] Módulo `grupos`: asignar tutores, código nuevo, cuenta de prueba y estudiantes menores de edad
-      (RF-27), grupos (RF-31), metodología y módulos asignados (RF-32a, RF-32b).
+- [x] Módulo `grupos`: asignar tutores, generar un código nuevo y crear cuentas de prueba (RF-27).
+- [ ] Módulo `grupos`: estudiantes menores de edad (RF-27), grupos (RF-31), metodología y módulos asignados (RF-32a, RF-32b).
 - [ ] Módulo `progreso`: intentos con reenvío seguro (RF-23), sesiones de práctica (RF-39a, RF-39b) y
       metas (RF-42).
 - [ ] Módulo `reportes`: panel del tutor (RF-33) y exportaciones (RF-25, RF-28).
