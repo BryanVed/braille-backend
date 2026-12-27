@@ -13,6 +13,11 @@ import { accesoDe, COOKIE_DE_SESION, cuentaComoActividad, guardarSesion } from '
 import { LimitesService } from './limites.service.js';
 import { SesionesService } from './sesiones.service.js';
 
+interface Peticion {
+  method: string;
+  headers: Record<string, unknown>;
+}
+
 /**
  * Comprueba la sesión y el rol en todas las operaciones (RF-29, RN-01). Corre antes de validar los
  * datos. Una operación que no declara su acceso queda cerrada para todos. En las públicas no hay sesión
@@ -45,7 +50,7 @@ export class ControlDeAcceso implements CanActivate {
     // La respuesta es de una persona: ninguna caché puede guardarla.
     this.host.httpAdapter.setHeader(http.getResponse<object>(), 'Cache-Control', 'no-store');
 
-    const peticion = http.getRequest<object>();
+    const peticion = http.getRequest<Peticion>();
     const ahora = new Date();
     const token = getRequestCookie(peticion, COOKIE_DE_SESION);
     const sesion = token ? await this.sesiones.buscar(token, ahora) : undefined;
@@ -57,7 +62,7 @@ export class ControlDeAcceso implements CanActivate {
     }
 
     let { ultimaActividadEn } = sesion;
-    if (cuentaComoActividad(operacion)) {
+    if (cuentaComoActividad(operacion) && !abiertaDesdeOtroSitio(peticion)) {
       const registrada = await this.sesiones.registrarActividad(sesion.id, ahora);
       // Venció o se cerró mientras se comprobaba.
       if (!registrada) throw sinSesion();
@@ -67,6 +72,13 @@ export class ControlDeAcceso implements CanActivate {
     return true;
   }
 }
+
+/**
+ * Un enlace de otro sitio lleva la cookie, y seguirlo no es usar este (ADR-0021, sección 4). Lo demás que
+ * viene de otro sitio ya lo rechazó el control de origen, salvo el sitio oficial.
+ */
+const abiertaDesdeOtroSitio = ({ method, headers }: Peticion): boolean =>
+  ['GET', 'HEAD'].includes(method) && headers['sec-fetch-site'] === 'cross-site';
 
 /** El mismo texto en todos los casos: no dice si la sesión existió. */
 const sinSesion = () =>

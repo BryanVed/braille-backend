@@ -29,6 +29,8 @@ export async function crearApp({
   base,
 }: Opciones = {}): Promise<NestFastifyApplication> {
   process.env.DATABASE_URL ??= 'postgresql://prueba:prueba@localhost:5432/prueba';
+  // Obligatorio cuando una prueba levanta la API como en producción.
+  process.env.SECRETO_CODIGOS ??= 'secreto-ficticio-de-las-pruebas-1';
   const anotar = (...datos: unknown[]): void => {
     registro.push(datos.map((d) => (typeof d === 'string' ? d : inspect(d))).join(' '));
   };

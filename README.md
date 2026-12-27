@@ -34,6 +34,7 @@ braille-backend/
 │  ├─ prisma/                 PrismaService (cliente compartido)
 │  ├─ comun/                  Errores Problem Details, validación de entradas, acceso y límites
 │  ├─ identidad/              Entrada, recuperación, cuentas, sesiones, roles, límites y primer administrador
+│  ├─ grupos/                 Estudiantes de cada tutor
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
@@ -120,6 +121,31 @@ correo. La respuesta no trae el enlace. Si se vence o el correo no llega, se pid
 Con `NODE_ENV=production` responde `503` mientras no haya servicio de correo o el texto de la autorización
 sea ficticio.
 
+## Crear estudiantes
+
+`POST /v1/estudiantes` crea la cuenta de un estudiante de 18 años o más (RF-27). La usan los tutores y los
+administradores. Recibe `nombre` (o seudónimo), `edad` y `autorizacion`, igual que en la sección anterior.
+
+- La respuesta trae el **código de acceso**, de seis cifras. No se puede volver a consultar: la base guarda
+  solo su huella (ADR-0024). Todavía no sirve para entrar.
+- Si la crea un tutor, el estudiante queda vinculado con él. Si la crea un administrador, queda sin tutor.
+- Si la red falla y se repite la petición, quedan dos cuentas.
+- Con `NODE_ENV=production` responde `503` mientras el texto de la autorización sea ficticio.
+
+`GET /v1/estudiantes` lista los estudiantes del tutor. Un administrador los ve todos.
+
+## Secreto de los códigos
+
+`SECRETO_CODIGOS` es la clave con la que se calcula la huella de los códigos de acceso (ADR-0024).
+
+- **Producción:** es obligatorio y tiene 32 caracteres como mínimo. Se genera uno al azar, por ejemplo con
+  `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`, y se guarda solo en
+  Railway.
+- **Desarrollo y pruebas:** si falta, se usa un valor público que no protege nada. Es el mismo de
+  `docker-compose.yml`. **No lo usen en producción:** la API no lo rechaza.
+- **Si se pierde o se cambia,** ningún código anterior sirve y hay que generarlos todos otra vez. Si se
+  filtra junto con la base de datos, también.
+
 ## Comandos
 
 | Comando                          | Qué hace                                                          |
@@ -161,8 +187,8 @@ sea ficticio.
 
 1. Crear un servicio desde este repositorio (Railway detecta el `Dockerfile`) y un servicio
    PostgreSQL.
-2. Variables: `DATABASE_URL` (referencia a la base de Railway) y `ORIGENES_WEB` con la URL del
-   frontend. `PORT` la asigna Railway.
+2. Variables: `DATABASE_URL` (referencia a la base de Railway), `ORIGENES_WEB` con la URL del
+   frontend y `SECRETO_CODIGOS` (ver «Secreto de los códigos»). `PORT` la asigna Railway.
    El sitio y la API deben usar HTTPS y compartir el mismo sitio raíz (por ejemplo, `ejemplo.co` y
    `api.ejemplo.co`): si no, el navegador no envía la cookie de sesión (ADR-0021).
 3. Antes de publicar, resolver de dónde sale la IP de cada persona (ver «Entrada y límites»).
@@ -179,8 +205,9 @@ sea ficticio.
 - [x] Creación de tutores y administradores por un administrador (RF-56).
 - [ ] Módulo `identidad`: servicio de correo, registro del tutor (RF-43), código del estudiante (RF-30) y autoregistro de adultos (RF-38).
 - [ ] Módulo `contenidos`: módulos por series (RF-08).
-- [ ] Módulo `grupos`: cuentas de estudiantes (RF-27), grupos (RF-31), metodología y módulos asignados
-      (RF-32a, RF-32b).
+- [x] Módulo `grupos`: crear estudiantes adultos y listarlos (RF-27).
+- [ ] Módulo `grupos`: asignar tutores, código nuevo, cuenta de prueba y estudiantes menores de edad
+      (RF-27), grupos (RF-31), metodología y módulos asignados (RF-32a, RF-32b).
 - [ ] Módulo `progreso`: intentos con reenvío seguro (RF-23), sesiones de práctica (RF-39a, RF-39b) y
       metas (RF-42).
 - [ ] Módulo `reportes`: panel del tutor (RF-33) y exportaciones (RF-25, RF-28).

@@ -25,6 +25,8 @@ services:
       DATABASE_URL: postgresql://braille:braille@db:5432/braille
       ORIGENES_WEB: http://localhost:5173
       PORT: 3000
+      # Público, solo para desarrollo: la imagen corre como producción y lo exige (ADR-0024).
+      SECRETO_CODIGOS: solo-para-desarrollo-no-protege-nada
     ports:
       - '3000:3000'
     depends_on:

@@ -140,6 +140,7 @@ describe('Creación de cuentas con PostgreSQL (RF-56, RN-11, RN-14)', () => {
         tokensRecuperacion: true,
         solicitudesRol: true,
         sesionesAcceso: true,
+        preferencia: true,
       },
     });
   /** Todo lo que este administrador dejó en la base. */
@@ -182,6 +183,9 @@ describe('Creación de cuentas con PostgreSQL (RF-56, RN-11, RN-14)', () => {
         tokensRecuperacion: [{ proposito: 'RECUPERAR_CONTRASENA', usadoEn: null }],
         solicitudesRol: [],
         sesionesAcceso: [],
+        // Solo son de los estudiantes.
+        edadDeclarada: null,
+        preferencia: null,
       });
       const [enlace] = cuenta!.tokensRecuperacion;
       expect(enlace!.expiraEn.getTime() - enlace!.creadoEn.getTime()).toBe(DIA);

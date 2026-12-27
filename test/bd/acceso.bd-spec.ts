@@ -222,6 +222,62 @@ describe('Acceso con sesiones reales (ADR-0021, RF-29, RN-03)', () => {
       expect((await pedir(token, 'POST', 'roles/tutor', { b: 1 })).statusCode).toBe(400);
       expect(await actividad(cuenta)).toEqual(tras('00:10:00'));
     });
+
+    describe('caso 164: una consulta que se abre desde otro sitio', () => {
+      const abrirDesde = (
+        token: string,
+        method: 'GET' | 'HEAD' | 'POST',
+        headers: Record<string, string>,
+      ) =>
+        app.inject({
+          method,
+          url: `/v1/${method === 'POST' ? 'sesion-acceso/renovacion' : 'roles/tutor'}`,
+          headers: { cookie: `__Host-sesion_acceso=${token}`, ...headers },
+        });
+
+      it.each(['GET', 'HEAD'] as const)(
+        '%s responde, pero no extiende la sesión',
+        async (metodo) => {
+          const cuenta = await crearCuenta('TUTOR');
+          const token = await entrar(cuenta);
+          vi.setSystemTime(tras('00:59:59'));
+
+          const r = await abrirDesde(token, metodo, { 'sec-fetch-site': 'cross-site' });
+
+          expect(r.statusCode).toBe(200);
+          expect(await actividad(cuenta)).toEqual(ENTRADA);
+          vi.setSystemTime(tras('01:00:00'));
+          expect(await estado(token, 'roles/tutor')).toBe(401);
+        },
+      );
+
+      it.each(['same-origin', 'same-site', 'none', undefined])(
+        'con Sec-Fetch-Site: %s sí cuenta como actividad',
+        async (sitio) => {
+          const cuenta = await crearCuenta('TUTOR');
+          const token = await entrar(cuenta);
+          vi.setSystemTime(tras('00:10:00'));
+
+          await abrirDesde(token, 'GET', sitio ? { 'sec-fetch-site': sitio } : {});
+
+          expect(await actividad(cuenta)).toEqual(tras('00:10:00'));
+        },
+      );
+
+      it('una acción que envía el sitio sigue contando', async () => {
+        const cuenta = await crearCuenta('TUTOR');
+        const token = await entrar(cuenta);
+        vi.setSystemTime(tras('00:10:00'));
+
+        const r = await abrirDesde(token, 'POST', {
+          'sec-fetch-site': 'cross-site',
+          origin: 'http://localhost:5173',
+        });
+
+        expect(r.statusCode).toBe(200);
+        expect(await actividad(cuenta)).toEqual(tras('00:10:00'));
+      });
+    });
   });
 
   describe('salir', () => {

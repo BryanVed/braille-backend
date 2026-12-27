@@ -4,14 +4,16 @@ const MAXIMO_NOMBRE = 100;
 
 export interface CuentaPorGuardar {
   nombre: string;
-  /** Ya normalizado. */
-  correo: string;
+  /** Ya normalizado. Un estudiante no lo tiene. */
+  correo?: string;
   /** Sin ella, la persona crea su contraseña con un enlace. */
   contrasenaHash?: string;
   rolId: number;
   versionAutorizacion: string;
   /** Quién crea la cuenta, asigna el rol y registra la autorización. Nadie en el primer administrador. */
-  administradorId?: string;
+  creadorId?: string;
+  /** Solo en la cuenta de un estudiante adulto, que recibe las preferencias iniciales (RN-04). */
+  estudiante?: { edad: number; codigoHash: string };
 }
 
 /** Lo que hay que corregir en un nombre sin espacios alrededor. */
@@ -21,12 +23,20 @@ export function faltasDeNombre(nombre: string, siFalta = 'Escriba su nombre.'): 
 }
 
 /**
- * Guarda una cuenta activa de tutor o administrador, con su rol y la autorización de datos que dio la
- * persona (RN-11, RN-14). Devuelve su identificador. No comprueba quién la pide ni si el correo está en uso.
+ * Guarda la cuenta activa de una persona adulta, con su rol y la autorización de datos que dio ella misma
+ * (RN-04, RN-11, RN-14). Devuelve su identificador. No comprueba quién la pide ni si el correo está en uso.
  */
 export async function guardarCuenta(
   tx: Prisma.TransactionClient,
-  { nombre, correo, contrasenaHash, rolId, versionAutorizacion, administradorId }: CuentaPorGuardar,
+  {
+    nombre,
+    correo,
+    contrasenaHash,
+    rolId,
+    versionAutorizacion,
+    creadorId,
+    estudiante,
+  }: CuentaPorGuardar,
   ahora: Date,
 ): Promise<string> {
   const { id } = await tx.usuario.create({
@@ -34,20 +44,23 @@ export async function guardarCuenta(
       nombreOSeudonimo: nombre,
       correo,
       contrasenaHash,
+      codigoAccesoHash: estudiante?.codigoHash,
+      edadDeclarada: estudiante?.edad,
       esMenorEdad: false,
       estadoCuenta: 'ACTIVA',
-      creadoPorId: administradorId,
+      creadoPorId: creadorId,
       fechaRegistro: ahora,
-      roles: { create: { rolId, fechaAsignacion: ahora, asignadoPorId: administradorId } },
+      roles: { create: { rolId, fechaAsignacion: ahora, asignadoPorId: creadorId } },
       autorizaciones: {
         create: {
           tipo: 'TRATAMIENTO_DATOS',
           otorgadoPor: 'TITULAR',
           versionFormato: versionAutorizacion,
           fechaOtorgamiento: ahora,
-          registradoPorId: administradorId,
+          registradoPorId: creadorId,
         },
       },
+      preferencia: estudiante && { create: { actualizadoEn: ahora } },
     },
     select: { id: true },
   });

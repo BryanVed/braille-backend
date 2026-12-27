@@ -27,18 +27,18 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   sesión), RF-43 (registro del tutor con aprobación), RF-45 (sesión guiada), RF-51 (consentimiento),
   RF-52 (eliminar o anonimizar una cuenta) y RF-56 (acceso del tutor y del administrador, recuperación
   y creación directa de tutores). Los contenidos salen de RF-08 (series) y de la tabla
-  del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29, la carga inicial de RF-08 y
-  RF-56, sin servicio de correo real ni pantallas.
+  del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29, la carga inicial de RF-08,
+  RF-56, sin servicio de correo real, y de RF-27 los estudiantes adultos. Todo sin pantallas.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
 ## Etapa actual: versión de prueba
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de errores,
-  OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de datos y el
-  módulo `identidad`: entrada con correo y contraseña, sesiones de acceso, control por rol, límites de
-  intentos, recuperación de la contraseña, creación de tutores y administradores, y el comando del
-  primer administrador. Falta el servicio de correo.
+  OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de datos, el
+  módulo `grupos` (crear y listar estudiantes) y el módulo `identidad`: entrada con correo y contraseña,
+  sesiones de acceso, control por rol, límites de intentos, recuperación de la contraseña, creación de
+  tutores y administradores, y el comando del primer administrador. Falta el servicio de correo.
 - Los PR de esta etapa llevan la etiqueta **`prototipo`** en GitHub (también en `braille-frontend`);
   los de la versión final no la llevan. Las ramas siguen el flujo de la sección Git.
 
@@ -53,7 +53,7 @@ y entradas de la API) · Argon2id con `@node-rs/argon2` · OpenAPI con `@nestjs/
 ```text
 src/
 ├── main.ts                 Arranque: carga .env, crea la app Fastify y escucha en 0.0.0.0
-├── app.module.ts           Importa ConfiguracionModule, PrismaModule, SaludModule e IdentidadModule
+├── app.module.ts           Importa los módulos de infraestructura y los de dominio
 ├── arquitectura.spec.ts    Prueba del orden entre módulos y de sus tablas (ADR-0022)
 ├── configurar-app.ts       Prefijo /v1, filtro de errores, validación, CORS y Swagger (main, e2e y export)
 ├── exportar-openapi.ts     Escribe openapi.json sin conectarse a la base
@@ -61,11 +61,13 @@ src/
 ├── carga-inicial/          Catálogo (roles, metodología, módulos y signos), su carga y sus pruebas
 ├── version.ts              VERSION_API (subirla junto con package.json)
 ├── config/                 configuracion.ts (Zod), módulo global y su prueba (configuracion.spec.ts)
-├── comun/                  FiltroProblemDetails, ValidacionPipe, AdaptadorFastify, roles, acceso.ts y limite.ts
+├── comun/                  FiltroProblemDetails, ValidacionPipe, AdaptadorFastify, roles, acceso.ts, limite.ts y fecha.ts
 ├── identidad/              Sesiones de acceso, su cookie, ControlDeAcceso y /v1/sesion-acceso (ADR-0021);
 │                           entrada.service.ts, limites.service.ts, credenciales.ts y crear-administrador.ts;
 │                           recuperacion.service.ts, enlaces.service.ts, correo.service.ts y token.ts;
-│                           cuentas.service.ts y guardar-cuenta.ts, para /v1/usuarios
+│                           cuentas.service.ts y guardar-cuenta.ts, para /v1/usuarios;
+│                           identidad.service.ts (servicio público), codigos.service.ts y campos-de-cuenta.ts
+├── grupos/                 grupos.service.ts y /v1/estudiantes: vínculos entre tutores y estudiantes
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
@@ -108,14 +110,16 @@ inicial.
 ## Variables de entorno
 
 `DATABASE_URL` (obligatoria, URL `postgres://` o `postgresql://`), `ORIGENES_WEB` (CORS, separadas
-por coma, sin barra final, ruta ni comodines; por defecto `http://localhost:5173`), `PORT` (por defecto 3000) y `NODE_ENV`. Se validan en
-`src/config/configuracion.ts`; si falta algo, la API no arranca y dice qué corregir.
+por coma, sin barra final, ruta ni comodines; por defecto `http://localhost:5173`), `SECRETO_CODIGOS`
+(32 caracteres como mínimo; obligatoria en producción y con un valor público por defecto en las demás),
+`PORT` (por defecto 3000) y `NODE_ENV`. Se validan en `src/config/configuracion.ts`; si falta algo, la API
+no arranca y dice qué corregir.
 
 ## Arquitectura (no romper)
 
 - **Monolito modular (ADR-0022):** un módulo NestJS por dominio, en un solo sentido:
   `identidad ← contenidos ← grupos ← progreso ← reportes`. Cada uno usa solo los que están a su izquierda.
-  Hoy solo existe `identidad`.
+  Hoy existen `identidad` y `grupos`.
 - De otro módulo se importan únicamente `<modulo>.module.ts` y `<modulo>.service.ts`, su servicio público.
   No se usan sus tablas ni `forwardRef`. `src/arquitectura.spec.ts` lo comprueba: una tabla o una carpeta
   nueva exige declarar allí su lugar.
@@ -131,7 +135,8 @@ por coma, sin barra final, ruta ni comodines; por defecto `http://localhost:5173
 - Cada operación declara en su método quién puede usarla, con `src/comun/acceso.ts`: `@Roles('TUTOR', …)`
   exige al menos uno de esos roles y `@Publica()` no exige sesión. Sin declarar, o con los dos,
   responde 500 y no se ejecuta. Una prueba e2e recorre todas las rutas y falla.
-- Lo que el sitio pide solo, sin una acción de la persona, lleva también `@SinActividad()`.
+- Lo que el sitio pide solo, sin una acción de la persona, lleva también `@SinActividad()`. Un GET que se
+  abre desde otro sitio tampoco cuenta como actividad: lo decide el control de acceso.
 - `@SesionActual()` entrega la sesión ya comprobada. Es el único decorador propio de parámetro admitido.
 - Sin una sesión vigente responde 401, siempre con el mismo texto; con otro rol, 403.
 - Los roles se leen de la base en cada petición y dependen de la credencial (RN-03).
@@ -195,13 +200,13 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 ## Pruebas
 
 - Unitarias junto al código (`*.spec.ts`): la configuración, el catálogo de la carga inicial, el
-  orden entre módulos, los contadores y, en `identidad`, los límites, las credenciales, el correo, la terminal y el comando del administrador.
+  orden entre módulos, los contadores, la fecha y, en `identidad`, los textos de la autorización, los límites, las credenciales, los códigos, el correo, la terminal y el comando del administrador.
 - E2E en `test/`: la app completa con `app.inject` de Fastify y `PrismaService` reemplazado por un
   doble (no se usa Supertest ni una base real).
 - Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un
   PostgreSQL local, en `braille_pruebas`, que tiene el catálogo vacío. Cada caso se revierte; solo guardan filas las de concurrencia, cuyo
   orden fijan los bloqueos y no una espera fija (`sesiones.bd-spec.ts`).
-- La API completa con base real (`acceso`, `entrada`, `recuperacion` y `usuarios.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo cargado.
+- La API completa con base real (`acceso`, `entrada`, `recuperacion`, `usuarios` y `estudiantes.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo cargado.
   Guarda filas: cada prueba crea sus personas. `pnpm test:bd` crea las tres bases si faltan y no borra nada.
 - El comando del primer administrador (`primer-administrador.bd-spec.ts`) usa `braille_pruebas_comando`. Como
   solo funciona sin administradores, cada prueba pasa antes a tutores los que dejaron las anteriores.
@@ -228,7 +233,7 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
     asignado a él, y el estudiante no usa credenciales. Probar que un tutor no pueda abrir la práctica
     de un estudiante ajeno.
   - Código de 6 dígitos (RF-30): lo genera el sistema cuando el tutor o el administrador crea la cuenta.
-    Se guarda solo como huella. Tras 3 intentos fallidos el acceso se bloquea 5 minutos (cifras por
+    Tras 3 intentos fallidos el acceso se bloquea 5 minutos (cifras por
     ajustar en pruebas).
   - Cuenta de un menor de 18 años: queda pendiente hasta que el administrador registre la autorización
     del acudiente (RF-27, RF-51).
@@ -251,6 +256,12 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - **Crear cuentas** (`cuentas.service.ts`): `guardarCuenta` es la misma del comando del primer
   administrador. La respuesta nunca trae el enlace. En producción, el texto ficticio también responde `503`. El `409` sale de la restricción única
   del correo (`Usuario_correo_key`), no de una búsqueda: otro dato repetido sigue siendo `500`.
+- **Crear estudiantes** (`grupos.service.ts`): `grupos` abre la transacción y crea el vínculo; `identidad`
+  escribe la cuenta. Quien tiene los roles de tutor y administrador actúa como administrador. Los textos de
+  la autorización son dos, con versiones distintas: `AUTORIZACION_DATOS` (titular) y `AUTORIZACION_ACUDIENTE`.
+- **Código del estudiante** (`identidad/codigos.service.ts`, ADR-0024): la base guarda solo la huella HMAC, y el
+  texto va únicamente en la respuesta que lo crea. La unicidad la decide `uq_usuario_codigo_acceso`: todo
+  lo que guarde un código va dentro de `conCodigoNuevo`, que repite la transacción completa con otro.
 - **Contraseñas** (`identidad/credenciales.ts`): `faltasDeContrasena` dice todo lo que falta y solo se usa al
   crearlas, nunca al entrar. Regla decidida por Bryan Vera: de 8 a 128 caracteres, una mayúscula y un
   símbolo. `crearHuella` y `coincide` normalizan el texto (NFC): no llamar a `@node-rs/argon2` en otro lugar.

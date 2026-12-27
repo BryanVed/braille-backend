@@ -30,7 +30,10 @@ async function ejecutar(argumentos: string[], entorno: Record<string, string>, c
 }
 
 describe('Archivo del comando (RF-56, ADR-0021, sección 10)', () => {
-  const VALIDO = { DATABASE_URL: 'postgresql://prueba:prueba@localhost:5432/prueba' };
+  const VALIDO = {
+    DATABASE_URL: 'postgresql://prueba:prueba@localhost:5432/prueba',
+    SECRETO_CODIGOS: 'x'.repeat(32),
+  };
   beforeEach(() => void vi.clearAllMocks());
   afterEach(() => {
     vi.unstubAllEnvs();
