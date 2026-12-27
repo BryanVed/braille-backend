@@ -45,24 +45,26 @@ export async function crearApp({
     return baseResponde ? Promise.resolve(valor) : Promise.reject(new Error('caída'));
   };
 
+  const simulada = {
+    $queryRaw: responder('$queryRaw', []),
+    $transaction: (trabajo: (tx: unknown) => Promise<unknown>) => trabajo(simulada),
+    $disconnect: () => Promise.resolve(),
+    usuario: { findUnique: responder('usuario', null) },
+    tokenRecuperacion: { findUnique: responder('tokenRecuperacion', null) },
+    sesionAcceso: {
+      findUnique: responder('findUnique', null),
+      updateMany: responder('updateMany', { count: 0 }),
+      deleteMany: responder('deleteMany', { count: 0 }),
+    },
+  };
+
   const modulo = await Test.createTestingModule({
     imports: [AppModule],
     controllers: controladores,
   })
     .setLogger(registrador)
     .overrideProvider(PrismaService)
-    .useValue(
-      base ?? {
-        $queryRaw: responder('$queryRaw', [1]),
-        $disconnect: () => Promise.resolve(),
-        usuario: { findUnique: responder('usuario', null) },
-        sesionAcceso: {
-          findUnique: responder('findUnique', null),
-          updateMany: responder('updateMany', { count: 0 }),
-          deleteMany: responder('deleteMany', { count: 0 }),
-        },
-      },
-    )
+    .useValue(base ?? simulada)
     .compile();
   const app = modulo.createNestApplication<NestFastifyApplication>(new AdaptadorFastify());
   configurarApp(app, app.get<Configuracion>(CONFIGURACION));

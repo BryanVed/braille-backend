@@ -24,6 +24,7 @@ import {
 } from '@nestjs/swagger';
 import {
   COOKIE_DE_SESION,
+  OTRO_ORIGEN,
   Publica,
   Roles,
   SesionActual,
@@ -38,8 +39,6 @@ import {
 } from './cookie-de-sesion.js';
 import { EntradaService, esquemaEntrada, type DatosDeEntrada } from './entrada.service.js';
 import { SesionesService } from './sesiones.service.js';
-
-const OTRO_ORIGEN = 'La petición viene de un sitio no autorizado (Problem Details).';
 
 export class PersonaDeLaSesion {
   @ApiProperty({ format: 'uuid' })

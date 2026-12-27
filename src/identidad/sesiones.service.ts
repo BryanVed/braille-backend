@@ -1,9 +1,9 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { SesionVigente } from '../comun/acceso.js';
 import type { NombreRol } from '../comun/roles.js';
 import type { MedioAcceso, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { crearToken, huellaDeToken } from './token.js';
 
 const MINUTO = 60_000;
 const INACTIVIDAD = 60 * MINUTO;
@@ -18,6 +18,15 @@ const ROLES_POR_MEDIO: Record<MedioAcceso, NombreRol[]> = {
 const ROLES_DE_LA_CUENTA = {
   roles: { select: { rol: { select: { nombre: true } } } },
 } satisfies Prisma.UsuarioSelect;
+
+/** Cuentas activas con algún rol que esa credencial abre (RN-03). */
+export const cuentaQueEntraCon = (medio: MedioAcceso) =>
+  ({
+    estadoCuenta: 'ACTIVA',
+    roles: {
+      some: { rol: { nombre: { in: ROLES_POR_MEDIO[medio].map((rol) => rol.toLowerCase()) } } },
+    },
+  }) satisfies Prisma.UsuarioWhereInput;
 
 /**
  * Sesiones de acceso (ADR-0021). La cookie lleva el token y la tabla guarda solo su huella: revocar una
@@ -45,10 +54,10 @@ export class SesionesService {
     });
     if (!cuenta || rolesEfectivos(cuenta.roles, medio).length === 0) return undefined;
 
-    const token = randomBytes(32).toString('base64url');
+    const token = crearToken();
     await tx.sesionAcceso.create({
       data: {
-        tokenHash: huella(token),
+        tokenHash: huellaDeToken(token),
         usuarioId,
         medio,
         creadaEn: ahora,
@@ -66,7 +75,11 @@ export class SesionesService {
     db: Prisma.TransactionClient = this.prisma,
   ): Promise<SesionVigente | undefined> {
     const sesion = await db.sesionAcceso.findUnique({
-      where: { tokenHash: huella(token), ...vigente(ahora), usuario: { estadoCuenta: 'ACTIVA' } },
+      where: {
+        tokenHash: huellaDeToken(token),
+        ...vigente(ahora),
+        usuario: { estadoCuenta: 'ACTIVA' },
+      },
       include: { usuario: { select: { nombreOSeudonimo: true, ...ROLES_DE_LA_CUENTA } } },
     });
     if (!sesion) return undefined;
@@ -115,7 +128,15 @@ export class SesionesService {
   }
 
   async cerrar(token: string, db: Prisma.TransactionClient = this.prisma): Promise<void> {
-    await db.sesionAcceso.deleteMany({ where: { tokenHash: huella(token) } });
+    await db.sesionAcceso.deleteMany({ where: { tokenHash: huellaDeToken(token) } });
+  }
+
+  /** Las de una cuenta abiertas con una credencial. Se llama en la transacción que la cambia. */
+  async cerrarTodas(
+    tx: Prisma.TransactionClient,
+    cuales: { usuarioId: string; medio: MedioAcceso },
+  ): Promise<void> {
+    await tx.sesionAcceso.deleteMany({ where: cuales });
   }
 
   /** Borra las vencidas de todas las cuentas. Omite, sin esperar, las que otra transacción bloquea. */
@@ -146,11 +167,6 @@ function rolesEfectivos(
 ): NombreRol[] {
   const nombres = deLaCuenta.map(({ rol }) => rol.nombre.toUpperCase());
   return ROLES_POR_MEDIO[medio].filter((rol) => nombres.includes(rol));
-}
-
-/** Basta SHA-256, sin sal: el token tiene 256 bits al azar y no se puede adivinar. */
-function huella(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
 }
 
 function sumar(fecha: Date, milisegundos: number): Date {

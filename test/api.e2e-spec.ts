@@ -58,6 +58,8 @@ describe('API (e2e)', () => {
       '/v1/salud',
       '/v1/sesion-acceso',
       '/v1/sesion-acceso/renovacion',
+      '/v1/recuperacion-contrasena',
+      '/v1/recuperacion-contrasena/cambio',
     ]);
   });
 });

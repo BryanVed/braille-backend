@@ -2,11 +2,13 @@ import { HttpException, HttpStatus } from '@nestjs/common';
 
 export const MINUTO = 60_000;
 
+export type Motivo = 'demasiados intentos' | 'demasiadas solicitudes';
+
 /** 429 con el tiempo que falta. `FiltroProblemDetails` lo envía también en `Retry-After`. */
 export class LimiteAlcanzado extends HttpException {
   readonly segundos: number;
 
-  constructor(motivo: 'demasiados intentos' | 'demasiadas solicitudes', espera: number) {
+  constructor(motivo: Motivo, espera: number) {
     const minutos = Math.ceil(espera / MINUTO);
     super(
       `Hubo ${motivo}. Espere ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} y vuelva a intentarlo.`,
@@ -71,6 +73,11 @@ export class Contador {
     if (!cuenta) return;
     cuenta.veces = 0;
     this.quitarSiVacia(clave, cuenta);
+  }
+
+  /** Lo mismo con todas las claves que cumplan la condición. */
+  reiniciarDonde(cumple: (clave: string) => boolean): void {
+    for (const clave of this.cuentas.keys()) if (cumple(clave)) this.reiniciar(clave);
   }
 
   /** Quita de la memoria lo que ya venció. */

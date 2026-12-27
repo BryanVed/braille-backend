@@ -33,7 +33,7 @@ braille-backend/
 │  ├─ config/                 Variables de entorno validadas con Zod
 │  ├─ prisma/                 PrismaService (cliente compartido)
 │  ├─ comun/                  Errores Problem Details, validación de entradas, acceso y límites
-│  ├─ identidad/              Entrada, sesiones, control por rol, límites y primer administrador
+│  ├─ identidad/              Entrada, recuperación, sesiones, roles, límites y primer administrador
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
@@ -69,8 +69,9 @@ veces y la aceptación de la autorización de datos.
 - **Una sola vez:** si ya hay un administrador, se detiene y no cambia nada.
 - **Producción:** con `NODE_ENV=production` se niega mientras el texto de la autorización sea el ficticio
   de `src/identidad/autorizacion-datos.ts`. El equipo debe entregar el definitivo, con su versión.
-- **Límite aceptado en la versión de prueba:** si el único administrador olvida su contraseña, no hay forma
-  de recuperarla hasta que exista el servicio de correo. Guárdela en un gestor de contraseñas.
+- **Límite aceptado en la versión de prueba:** en producción, si el único administrador olvida su
+  contraseña, no hay forma de recuperarla hasta que exista el servicio de correo. Guárdela en un gestor de
+  contraseñas.
 
 ## Entrada y límites
 
@@ -82,13 +83,26 @@ Es para tutores y administradores.
 | Entradas fallidas por correo e IP                | 5 en 15 minutos  |
 | Entradas fallidas por correo, desde cualquier IP | 20 en 1 hora     |
 | Entradas fallidas por IP                         | 50 en 15 minutos |
+| Solicitudes de recuperación por correo           | 3 en 1 hora      |
+| Solicitudes de recuperación por IP               | 20 en 1 hora     |
+| Usos fallidos de enlaces por IP                  | 20 en 1 hora     |
 | Peticiones a cada operación pública, por IP      | 120 por minuto   |
 
-- Al pasarse, responde `429` con `Retry-After`. El plazo corre desde el primer fallo y no se alarga.
+- Al pasarse, responde `429` con `Retry-After`. El plazo corre desde la primera vez y no se alarga.
 - Los contadores viven en la memoria: se reinician con la API, y cada copia de la API tendría los suyos.
 - La IP es la de la conexión. **Detrás de un proxy sería la misma para todas las personas**, y los fallos de
   una bloquearían a las demás. La API no cree en `X-Forwarded-For` ni en `X-Real-IP`. No la publiquen hasta
   que el ADR de despliegue diga de dónde sale la IP.
+
+## Recuperar la contraseña
+
+`POST /v1/recuperacion-contrasena` recibe `correo` y envía un enlace que sirve una vez, durante 1 hora.
+`POST /v1/recuperacion-contrasena/cambio` recibe `token` y `contrasena`, y cambia la contraseña (RF-56).
+
+- **Todavía no hay servicio de correo.** Fuera de producción, el correo se ve en la terminal de la API. Con
+  `NODE_ENV=production`, también en el contenedor, la solicitud responde `503`.
+- El enlace usa el **primer** origen de `ORIGENES_WEB` y la página `/crear-contrasena`, que el sitio todavía
+  no tiene. El token es lo que va después de `#`, sin el punto final de la frase.
 
 ## Comandos
 
@@ -145,8 +159,8 @@ Es para tutores y administradores.
 - [x] Módulo `identidad`: sesiones de acceso y control por rol (RF-29).
 - [x] Contraseñas y comando del primer administrador (RF-56).
 - [x] Entrada con correo y contraseña, y límites de intentos (RF-56, RNF-06).
-- [ ] Módulo `identidad`: recuperación y creación de tutores (RF-56), registro del tutor
-      (RF-43), código del estudiante (RF-30) y autoregistro de adultos (RF-38).
+- [x] Recuperación de la contraseña con un enlace de un solo uso (RF-56), sin servicio de correo real.
+- [ ] Módulo `identidad`: creación de tutores (RF-56), servicio de correo, registro del tutor (RF-43), código del estudiante (RF-30) y autoregistro de adultos (RF-38).
 - [ ] Módulo `contenidos`: módulos por series (RF-08).
 - [ ] Módulo `grupos`: cuentas de estudiantes (RF-27), grupos (RF-31), metodología y módulos asignados
       (RF-32a, RF-32b).

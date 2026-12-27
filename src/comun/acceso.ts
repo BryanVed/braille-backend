@@ -20,6 +20,9 @@ const SIN_ACTIVIDAD = 'acceso:sin-actividad';
 /** Con `__Host-`, el navegador exige Secure y Path=/, y rechaza Domain (ADR-0021, sección 2). */
 export const COOKIE_DE_SESION = '__Host-sesion_acceso';
 
+/** Descripción en el contrato del 403 a toda petición que cambia datos desde otro origen. */
+export const OTRO_ORIGEN = 'La petición viene de un sitio no autorizado (Problem Details).';
+
 /** Exige una sesión con al menos uno de estos roles. */
 export const Roles = (...roles: [NombreRol, ...NombreRol[]]): MethodDecorator =>
   applyDecorators(
