@@ -405,14 +405,16 @@ describe('Creación de cuentas con PostgreSQL (RF-56, RN-11, RN-14)', () => {
       const r = await crear();
       await correos.terminarEnvios();
 
-      tokenDelCorreo();
+      const perdido = tokenDelCorreo();
       expect(r.statusCode).toBe(201);
       expect(registro.join('\n')).toContain('No se pudo enviar el enlace de una cuenta nueva');
       expect((await cuentaNueva())!.tokensRecuperacion).toHaveLength(1);
 
       expect((await enviar('/v1/recuperacion-contrasena', { correo })).statusCode).toBe(202);
       await correos.terminarEnvios();
-      const cambio = { token: tokenDelCorreo(), contrasena: CLAVE };
+      const token = tokenDelCorreo();
+      expect(token).not.toBe(perdido);
+      const cambio = { token, contrasena: CLAVE };
       expect((await enviar('/v1/recuperacion-contrasena/cambio', cambio)).statusCode).toBe(204);
       expect((await entrar()).statusCode).toBe(201);
     });

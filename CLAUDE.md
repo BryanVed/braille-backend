@@ -249,7 +249,7 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   algo. El correo simulado va a la terminal, nunca al registro de Nest ni a producción. Lo que la respuesta
   no espera va por `enviarAparte`. Un enlace va solo en su línea, sin punto.
 - **Crear cuentas** (`cuentas.service.ts`): `guardarCuenta` es la misma del comando del primer
-  administrador. La respuesta nunca trae el enlace. El `409` sale de la restricción única
+  administrador. La respuesta nunca trae el enlace. En producción, el texto ficticio también responde `503`. El `409` sale de la restricción única
   del correo (`Usuario_correo_key`), no de una búsqueda: otro dato repetido sigue siendo `500`.
 - **Contraseñas** (`identidad/credenciales.ts`): `faltasDeContrasena` dice todo lo que falta y solo se usa al
   crearlas, nunca al entrar. Regla decidida por Bryan Vera: de 8 a 128 caracteres, una mayúscula y un
