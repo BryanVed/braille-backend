@@ -18,26 +18,33 @@ export const HUELLA_DE_RELLENO =
 /** El correo se guarda y se busca siempre así. */
 export const normalizarCorreo = (texto: string): string => texto.trim().toLowerCase();
 
+const SIN_CORREO = 'Escriba su correo.';
+
 /** Lo que hay que corregir en un correo ya normalizado. */
-export function faltasDeCorreo(correo: string): string[] {
-  if (!correo) return ['Escriba su correo.'];
+export function faltasDeCorreo(correo: string, siFalta = SIN_CORREO): string[] {
+  if (!correo) return [siFalta];
   if (correo.length > MAXIMO_CORREO) return [`Use ${MAXIMO_CORREO} caracteres como máximo.`];
   if (!z.email().safeParse(correo).success)
     return ['Escriba el correo completo, como nombre@ejemplo.com.'];
   return [];
 }
 
-/** El correo en una entrada de la API. Llega sin normalizar. */
-export const campoCorreo = z
-  .string({ error: 'Escriba su correo.' })
-  .superRefine((texto, contexto) => {
-    for (const falta of faltasDeCorreo(normalizarCorreo(texto))) contexto.addIssue(falta);
-  })
-  .meta({
-    description:
-      'Un correo de hasta 254 caracteres. No distingue mayúsculas ni los espacios alrededor.',
-    example: 'nombre@ejemplo.com',
-  });
+/** El correo en una entrada de la API. Llega sin normalizar. `siFalta` cambia si es el de otra persona. */
+export const crearCampoCorreo = (siFalta = SIN_CORREO) =>
+  z
+    .string({ error: siFalta })
+    .superRefine((texto, contexto) => {
+      for (const falta of faltasDeCorreo(normalizarCorreo(texto), siFalta))
+        contexto.addIssue(falta);
+    })
+    .meta({
+      description:
+        'Un correo de hasta 254 caracteres. No distingue mayúsculas ni los espacios alrededor.',
+      example: 'nombre@ejemplo.com',
+    });
+
+/** El correo de quien hace la petición. */
+export const campoCorreo = crearCampoCorreo();
 
 /** Una letra con tilde puede llegar como un carácter o como dos: así es siempre la misma. */
 export const normalizarContrasena = (texto: string): string => texto.normalize('NFC');

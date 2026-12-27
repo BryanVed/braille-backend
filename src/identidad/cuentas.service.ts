@@ -6,13 +6,16 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AUTORIZACION_DATOS } from './autorizacion-datos.js';
 import { CorreoService } from './correo.service.js';
-import { campoCorreo, normalizarCorreo } from './credenciales.js';
+import { crearCampoCorreo, normalizarCorreo } from './credenciales.js';
 import { EnlacesService } from './enlaces.service.js';
 import { faltasDeNombre, guardarCuenta } from './guardar-cuenta.js';
 
 /** Si cambia, cambia también el texto del correo (E4-17). */
 const DURACION = 24 * 60 * MINUTO;
 
+// Los escucha el administrador: los datos son de otra persona.
+const SIN_NOMBRE = 'Escriba el nombre de la persona.';
+const SIN_CORREO = 'Escriba el correo de la persona.';
 const SIN_CONFIRMAR = 'Confirme que la persona autorizó el tratamiento de sus datos.';
 const OTRA_VERSION =
   'El texto de la autorización cambió. Revíselo con la persona y vuelva a intentarlo.';
@@ -20,9 +23,9 @@ const OTRA_VERSION =
 export const esquemaCuenta = z
   .strictObject({
     nombre: z
-      .string({ error: 'Escriba su nombre.' })
+      .string({ error: SIN_NOMBRE })
       .superRefine((texto, contexto) => {
-        for (const falta of faltasDeNombre(texto.trim())) contexto.addIssue(falta);
+        for (const falta of faltasDeNombre(texto.trim(), SIN_NOMBRE)) contexto.addIssue(falta);
         // PostgreSQL no guarda el carácter nulo, y los demás no se escuchan.
         if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(texto.trim()))
           contexto.addIssue('Quite las tabulaciones y los saltos de línea.');
@@ -31,7 +34,7 @@ export const esquemaCuenta = z
         description: 'Hasta 100 caracteres. No cuentan los espacios alrededor.',
         example: 'Ana',
       }),
-    correo: campoCorreo,
+    correo: crearCampoCorreo(SIN_CORREO),
     rol: z.enum(['TUTOR', 'ADMINISTRADOR'], { error: 'Elija un rol: tutor o administrador.' }),
     autorizacion: z
       .strictObject(

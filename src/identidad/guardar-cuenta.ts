@@ -15,8 +15,8 @@ export interface CuentaPorGuardar {
 }
 
 /** Lo que hay que corregir en un nombre sin espacios alrededor. */
-export function faltasDeNombre(nombre: string): string[] {
-  if (!nombre) return ['Escriba su nombre.'];
+export function faltasDeNombre(nombre: string, siFalta = 'Escriba su nombre.'): string[] {
+  if (!nombre) return [siFalta];
   return [...nombre].length > MAXIMO_NOMBRE ? [`Use ${MAXIMO_NOMBRE} caracteres como máximo.`] : [];
 }
 

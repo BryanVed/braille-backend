@@ -17,7 +17,7 @@ const DATOS = {
   rol: 'TUTOR',
   autorizacion: { confirmada: true, version },
 };
-const SIN_CORREO =
+const SIN_SERVICIO =
   'Por ahora no se pueden crear cuentas, porque el envío de correos no está disponible. No se creó ' +
   'la cuenta.';
 const FICTICIA =
@@ -72,7 +72,8 @@ describe('Creación de cuentas (RF-56, RF-29, RNF-06)', () => {
     });
 
   const falta = (campo: string, mensaje: string) => ({ campo, mensaje });
-  const SIN_NOMBRE = falta('nombre', 'Escriba su nombre.');
+  const SIN_NOMBRE = falta('nombre', 'Escriba el nombre de la persona.');
+  const SIN_CORREO = falta('correo', 'Escriba el correo de la persona.');
   const SIN_ROL = falta('rol', 'Elija un rol: tutor o administrador.');
   const confirme = (campo: string) =>
     falta(campo, 'Confirme que la persona autorizó el tratamiento de sus datos.');
@@ -117,6 +118,7 @@ describe('Creación de cuentas (RF-56, RF-29, RNF-06)', () => {
 
   it.each<[string, unknown, object[]]>([
     ['falta el nombre', { ...DATOS, nombre: undefined }, [SIN_NOMBRE]],
+    ['el nombre está vacío', { ...DATOS, nombre: '' }, [SIN_NOMBRE]],
     ['el nombre solo tiene espacios', { ...DATOS, nombre: '   ' }, [SIN_NOMBRE]],
     ['el nombre no es un texto', { ...DATOS, nombre: ['valor-raro'] }, [SIN_NOMBRE]],
     [
@@ -134,17 +136,16 @@ describe('Creación de cuentas (RF-56, RF-29, RNF-06)', () => {
       { ...DATOS, correo: 'valor-raro@' },
       [falta('correo', 'Escriba el correo completo, como nombre@ejemplo.com.')],
     ],
-    ['falta el correo', { ...DATOS, correo: undefined }, [falta('correo', 'Escriba su correo.')]],
+    ['falta el correo', { ...DATOS, correo: undefined }, [SIN_CORREO]],
+    ['el correo está vacío', { ...DATOS, correo: '' }, [SIN_CORREO]],
+    ['el correo solo tiene espacios', { ...DATOS, correo: '   ' }, [SIN_CORREO]],
+    ['el correo no es un texto', { ...DATOS, correo: ['valor-raro'] }, [SIN_CORREO]],
     ['falta el rol', { ...DATOS, rol: undefined }, [SIN_ROL]],
     ['el rol es desconocido', { ...DATOS, rol: 'valor-raro' }, [SIN_ROL]],
     ['el rol es de estudiante', { ...DATOS, rol: 'ESTUDIANTE' }, [SIN_ROL]],
     ['hay un campo de más', { ...DATOS, 'valor-raro': 'valor-raro' }, [deMas('cuerpo')]],
     ['trae una contraseña', { ...DATOS, contrasena: 'valor-raro' }, [deMas('cuerpo')]],
-    [
-      'está vacío',
-      {},
-      [SIN_NOMBRE, falta('correo', 'Escriba su correo.'), SIN_ROL, confirme('autorizacion')],
-    ],
+    ['está vacío', {}, [SIN_NOMBRE, SIN_CORREO, SIN_ROL, confirme('autorizacion')]],
     [
       'el cuerpo es una lista',
       ['valor-raro'],
@@ -215,7 +216,7 @@ describe('Creación de cuentas (RF-56, RF-29, RNF-06)', () => {
       const r = await crear(DATOS, produccion);
 
       expect(r.statusCode).toBe(503);
-      expect(r.json()).toEqual(noDisponible(SIN_CORREO));
+      expect(r.json()).toEqual(noDisponible(SIN_SERVICIO));
       expect(consultas).toEqual([]);
       expect(terminal).not.toHaveBeenCalled();
     });
