@@ -408,7 +408,7 @@ describe('Cuentas de estudiantes con PostgreSQL (RF-27, RN-02, RN-04, RN-06, RN-
   });
 
   describe('la lista', () => {
-    it('caso 161: un tutor ve solo a los estudiantes con un vínculo activo con él', async () => {
+    it('caso 161: sin grupos, un tutor ve solo a los que tienen un vínculo activo con él', async () => {
       expect(await lista()).toEqual([]);
       const { id } = (await crear()).json();
       const otroTutor = await guardarPersona(['TUTOR']);
@@ -418,7 +418,14 @@ describe('Cuentas de estudiantes con PostgreSQL (RF-27, RN-02, RN-04, RN-06, RN-
       await guardarPersona(['ESTUDIANTE'], { creadoPor: { connect: { id: tutor } } });
 
       expect(await lista()).toEqual([
-        { id, nombre: NOMBRE, estado: 'ACTIVA', esMenorDeEdad: false },
+        {
+          id,
+          nombre: NOMBRE,
+          estado: 'ACTIVA',
+          esMenorDeEdad: false,
+          tieneVinculo: true,
+          grupos: [],
+        },
       ]);
       expect((await lista(await abrirSesion(otroTutor))).map((e) => e.id)).toEqual([ajeno]);
     });
@@ -455,6 +462,7 @@ describe('Cuentas de estudiantes con PostgreSQL (RF-27, RN-02, RN-04, RN-06, RN-
           { id: tutor, nombre: 'Ana' },
           { id: otroTutor, nombre: 'Beatriz' },
         ],
+        grupos: [],
       });
       expect(de(sinTutor)).toMatchObject({ esCuentaDePrueba: true, tutores: [] });
       expect(de(conDosRoles)).toBeDefined();
@@ -512,6 +520,8 @@ describe('Cuentas de estudiantes con PostgreSQL (RF-27, RN-02, RN-04, RN-06, RN-
           estado: 'REGISTRO_PREVIO',
           esMenorDeEdad: true,
           tieneAutorizacion,
+          tieneVinculo: true,
+          grupos: [],
         });
     });
 
@@ -526,7 +536,14 @@ describe('Cuentas de estudiantes con PostgreSQL (RF-27, RN-02, RN-04, RN-06, RN-
       const [propio] = await lista();
       const visto = (await lista(administrador)).find((e) => e.id === id)!;
 
-      expect(Object.keys(propio!)).toEqual(['id', 'nombre', 'estado', 'esMenorDeEdad']);
+      expect(Object.keys(propio!)).toEqual([
+        'id',
+        'nombre',
+        'estado',
+        'esMenorDeEdad',
+        'tieneVinculo',
+        'grupos',
+      ]);
       expect(Object.keys(visto)).toEqual([
         'id',
         'nombre',
@@ -534,6 +551,7 @@ describe('Cuentas de estudiantes con PostgreSQL (RF-27, RN-02, RN-04, RN-06, RN-
         'esMenorDeEdad',
         'esCuentaDePrueba',
         'tutores',
+        'grupos',
       ]);
     });
 

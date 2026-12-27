@@ -301,8 +301,19 @@ describe('Cuentas de estudiantes (RF-27, RF-29, RNF-05, RNF-06)', () => {
       'esMenorDeEdad',
       'tieneAutorizacion',
       'esCuentaDePrueba',
+      'tieneVinculo',
       'tutores',
+      'grupos',
     ]);
-    expect(EstudianteDeLaLista.required).toEqual(['id', 'nombre', 'estado', 'esMenorDeEdad']);
+    expect(EstudianteDeLaLista.required).toEqual([
+      'id',
+      'nombre',
+      'estado',
+      'esMenorDeEdad',
+      'grupos',
+    ]);
+    const { GrupoDeEstudiante } = components.schemas;
+    expect(Object.keys(GrupoDeEstudiante.properties)).toEqual(['id', 'nombre', 'tutor']);
+    expect(GrupoDeEstudiante.required).toEqual(['id', 'nombre']);
   });
 });

@@ -7,6 +7,8 @@ import type { Configuracion } from '../../src/config/configuracion.js';
 import { ContenidosService } from '../../src/contenidos/contenidos.service.js';
 import type { Prisma } from '../../src/generated/prisma/client.js';
 import { GruposDeTutorService } from '../../src/grupos/grupos-de-tutor.service.js';
+import { GruposService } from '../../src/grupos/grupos.service.js';
+import { IdentidadService } from '../../src/identidad/identidad.service.js';
 import { SesionesService } from '../../src/identidad/sesiones.service.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { crearApp } from '../soporte/crear-app.js';
@@ -77,7 +79,7 @@ describe('Grupos de un tutor con PostgreSQL (RF-31, RF-29, RN-21, RN-22)', () =>
   }
 
   const pedir = (
-    method: 'GET' | 'POST' | 'PATCH',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: string,
     token: string,
     payload?: object,
@@ -198,30 +200,35 @@ describe('Grupos de un tutor con PostgreSQL (RF-31, RF-29, RN-21, RN-22)', () =>
       expect(await lista()).toEqual([]);
     });
 
-    it('caso 203: abierta desde otro sitio responde igual y no extiende la sesión', async () => {
-      const entrada = new Date(Date.now() - 10 * 60_000);
-      await db.sesionAcceso.updateMany({
-        where: { usuarioId: tutor },
-        data: {
-          creadaEn: entrada,
-          ultimaActividadEn: entrada,
-          venceEn: new Date(entrada.getTime() + DIA),
-        },
-      });
-      const actividad = async () =>
-        (await db.sesionAcceso.findFirstOrThrow({ where: { usuarioId: tutor } })).ultimaActividadEn;
+    it.each(['la lista', 'un grupo'])(
+      'caso 203: %s desde otro sitio responde igual y no extiende la sesión',
+      async (cual) => {
+        const url = cual === 'la lista' ? GRUPOS : `${GRUPOS}/${await crearCon(NOMBRE)}`;
+        const entrada = new Date(Date.now() - 10 * 60_000);
+        await db.sesionAcceso.updateMany({
+          where: { usuarioId: tutor },
+          data: {
+            creadaEn: entrada,
+            ultimaActividadEn: entrada,
+            venceEn: new Date(entrada.getTime() + DIA),
+          },
+        });
+        const actividad = async () =>
+          (await db.sesionAcceso.findFirstOrThrow({ where: { usuarioId: tutor } }))
+            .ultimaActividadEn;
 
-      const ajena = await pedir('GET', GRUPOS, deTutor, undefined, {
-        origin: 'http://ajeno.test',
-        'sec-fetch-site': 'cross-site',
-      });
+        const ajena = await pedir('GET', url, deTutor, undefined, {
+          origin: 'http://ajeno.test',
+          'sec-fetch-site': 'cross-site',
+        });
 
-      expect(ajena.statusCode).toBe(200);
-      expect(ajena.headers['access-control-allow-origin']).not.toBe('http://ajeno.test');
-      expect(await actividad()).toEqual(entrada);
-      await lista();
-      expect((await actividad()).getTime()).toBeGreaterThan(entrada.getTime());
-    });
+        expect(ajena.statusCode).toBe(200);
+        expect(ajena.headers['access-control-allow-origin']).not.toBe('http://ajeno.test');
+        expect(await actividad()).toEqual(entrada);
+        expect((await pedir('GET', url, deTutor)).json()).toEqual(ajena.json());
+        expect((await actividad()).getTime()).toBeGreaterThan(entrada.getTime());
+      },
+    );
   });
 
   describe('cambiar el nombre', () => {
@@ -269,12 +276,12 @@ describe('Grupos de un tutor con PostgreSQL (RF-31, RF-29, RN-21, RN-22)', () =>
   });
 
   describe('el grupo de otro tutor', () => {
-    const noEncontrado = (id: string) => ({
+    const noEncontrado = (ruta: string) => ({
       type: 'about:blank',
       title: 'Recurso no encontrado',
       status: 404,
       detail: 'No encontramos ese grupo. Vuelva a la lista de grupos y elíjalo otra vez.',
-      instance: `${GRUPOS}/${id}`,
+      instance: `${GRUPOS}/${ruta}`,
     });
 
     it.each<[string, NombreRol[]]>([
@@ -284,15 +291,33 @@ describe('Grupos de un tutor con PostgreSQL (RF-31, RF-29, RN-21, RN-22)', () =>
       const token = await abrirSesion(await guardarPersona(...roles));
       await crearCon(NOMBRE, token);
       const ajeno = await crearCon('Grupo ajeno', deOtroTutor);
+      const estudianteId = await guardarPersona('ESTUDIANTE');
+      await db.miembroGrupo.create({
+        data: { grupoId: ajeno, usuarioId: estudianteId, fechaIngreso: new Date(0) },
+      });
+      const antes = await grupoDe(ajeno);
 
-      for (const id of [ajeno, randomUUID()])
-        // Con un nombre que ya usa tampoco responde 409: revelaría que el grupo existe.
-        for (const nombre of ['Otro nombre', NOMBRE]) {
-          const r = await renombrar(id, nombre, token);
-
+      for (const id of [ajeno, randomUUID()]) {
+        const respuestas = [
+          // Con un nombre que ya usa tampoco responde 409: revelaría que el grupo existe.
+          [id, await renombrar(id, 'Otro nombre', token)],
+          [id, await renombrar(id, NOMBRE, token)],
+          [id, await pedir('GET', `${GRUPOS}/${id}`, token)],
+          [
+            `${id}/estudiantes`,
+            await pedir('POST', `${GRUPOS}/${id}/estudiantes`, token, { estudianteId }),
+          ],
+          [
+            `${id}/estudiantes/${estudianteId}`,
+            await pedir('DELETE', `${GRUPOS}/${id}/estudiantes/${estudianteId}`, token),
+          ],
+        ] as const;
+        for (const [ruta, r] of respuestas) {
           expect(r.statusCode).toBe(404);
-          expect(r.json()).toEqual(noEncontrado(id));
+          expect(r.json()).toEqual(noEncontrado(ruta));
         }
+      }
+      expect(await grupoDe(ajeno)).toEqual(antes);
       expect(await nombresDe(otroTutor)).toEqual(['Grupo ajeno']);
     });
 
@@ -310,7 +335,9 @@ describe('Grupos de un tutor con PostgreSQL (RF-31, RF-29, RN-21, RN-22)', () =>
 
   const gruposEn = (tx: Tx) => {
     const base = baseEn(tx);
-    return new GruposDeTutorService(base, new ContenidosService(base));
+    const identidad = app.get(IdentidadService, { strict: false });
+    const estudiantes = new GruposService(base, identidad);
+    return new GruposDeTutorService(base, new ContenidosService(base), identidad, estudiantes);
   };
 
   describe('carreras: decide el índice único', () => {

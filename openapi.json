@@ -423,7 +423,7 @@
         ]
       },
       "get": {
-        "description": "Un tutor recibe los que tienen un vínculo activo con él. Un administrador los recibe todos, con sus tutores. No trae el código, el correo ni la edad.",
+        "description": "Un tutor recibe los que tienen un vínculo activo con él o están en un grupo suyo. Un administrador los recibe todos, con sus tutores y sus grupos. No trae el código, el correo ni la edad.",
         "operationId": "EstudiantesController_listar",
         "parameters": [],
         "responses": {
@@ -792,7 +792,7 @@
     },
     "/v1/estudiantes/{id}/tutores/{tutorId}": {
       "delete": {
-        "description": "Lo hace ese mismo tutor o un administrador. El estudiante sale de la lista del tutor. Siguen su cuenta, su historial y sus otros tutores. Si el vínculo no existe o ya terminó, un administrador recibe `204` y un tutor, `404`.",
+        "description": "Lo hace ese mismo tutor o un administrador. Siguen la cuenta del estudiante, su historial y sus otros tutores. Si lo hace el tutor, el estudiante sigue en los grupos y en la lista de ese tutor si está en uno. Si no está en ninguno, sale de la lista, y repetirlo responde `404`. Si lo hace un administrador, el estudiante sale además de todos los grupos de ese tutor, aunque no haya un vínculo; repetirlo responde `204`. Quien es tutor y administrador actúa como administrador.",
         "operationId": "EstudiantesController_terminarVinculo",
         "parameters": [
           {
@@ -980,6 +980,165 @@
           }
         ],
         "summary": "Cambia el nombre de un grupo del tutor",
+        "tags": [
+          "grupos"
+        ]
+      },
+      "get": {
+        "operationId": "GruposController_ver",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El grupo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrupoConEstudiantes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El identificador no es válido (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor (Problem Details)."
+          },
+          "404": {
+            "description": "No hay un grupo con ese identificador. La respuesta es la misma si es de otro tutor (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Muestra un grupo del tutor, con sus estudiantes",
+        "tags": [
+          "grupos"
+        ]
+      }
+    },
+    "/v1/grupos/{id}/estudiantes": {
+      "post": {
+        "description": "Sirve cualquier estudiante de su lista con la cuenta activa. Puede estar en varios grupos. Si ya está en este, no cambia nada. Si había salido, vuelve a entrar.",
+        "operationId": "GruposController_agregar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstudiantePorAgregar"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "El estudiante está en el grupo."
+          },
+          "400": {
+            "description": "Falta el estudiante, se envió otro dato o un identificador no es válido (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay un grupo o un estudiante con ese identificador. La respuesta es la misma si es de otro tutor (Problem Details)."
+          },
+          "409": {
+            "description": "Es un registro previo. Quien también es administrador recibe además esta respuesta con el motivo si no es su estudiante, si es una cuenta de prueba o si es su propia cuenta (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Agrega a un estudiante del tutor a uno de sus grupos",
+        "tags": [
+          "grupos"
+        ]
+      }
+    },
+    "/v1/grupos/{id}/estudiantes/{estudianteId}": {
+      "delete": {
+        "description": "Sale solo de ese grupo. Si era su grupo principal, queda sin ninguno. Siguen su cuenta, su historial, sus otros grupos y el vínculo con el tutor. Sin ese vínculo ni otro grupo del tutor, el tutor deja de verlo, y solo un administrador puede asignárselo otra vez. Quitarlo de nuevo no cambia nada.",
+        "operationId": "GruposController_quitar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "estudianteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "El estudiante no está en el grupo."
+          },
+          "400": {
+            "description": "Un identificador no es válido (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay un grupo con ese identificador, es de otro tutor, o el estudiante nunca estuvo en él (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Quita a un estudiante de un grupo del tutor",
         "tags": [
           "grupos"
         ]
@@ -1344,6 +1503,31 @@
           "nombre"
         ]
       },
+      "GrupoDeEstudiante": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Grupo de la mañana"
+          },
+          "tutor": {
+            "description": "Solo lo recibe un administrador.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TutorDeEstudiante"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
+        ]
+      },
       "EstudianteDeLaLista": {
         "type": "object",
         "properties": {
@@ -1374,11 +1558,22 @@
             "type": "boolean",
             "description": "Solo la recibe un administrador."
           },
+          "tieneVinculo": {
+            "type": "boolean",
+            "description": "Si tiene un vínculo activo con quien pide la lista. Si es falso, lo ve porque está en un grupo suyo. Solo lo recibe un tutor."
+          },
           "tutores": {
             "description": "Los que tienen un vínculo activo. Solo los recibe un administrador.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TutorDeEstudiante"
+            }
+          },
+          "grupos": {
+            "description": "Los grupos en que está, por nombre. Un tutor recibe solo los suyos. Puede estar vacía.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrupoDeEstudiante"
             }
           }
         },
@@ -1386,7 +1581,8 @@
           "id",
           "nombre",
           "estado",
-          "esMenorDeEdad"
+          "esMenorDeEdad",
+          "grupos"
         ]
       },
       "DatosDeCuentaDePrueba": {
@@ -1557,6 +1753,63 @@
           "id",
           "nombre"
         ]
+      },
+      "EstudianteDelGrupo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ana",
+            "description": "El nombre o el seudónimo."
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
+        ]
+      },
+      "GrupoConEstudiantes": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Grupo de la mañana"
+          },
+          "estudiantes": {
+            "description": "Por nombre. Puede estar vacía.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstudianteDelGrupo"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "estudiantes"
+        ]
+      },
+      "EstudiantePorAgregar": {
+        "type": "object",
+        "properties": {
+          "estudianteId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "estudianteId"
+        ],
+        "additionalProperties": false
       }
     }
   }

@@ -282,6 +282,21 @@ export class IdentidadService {
     await this.sesiones.cerrarTodas(tx, { usuarioId, medio: 'CODIGO' });
   }
 
+  /**
+   * Si el grupo principal del estudiante es uno de estos, queda sin ninguno (RN-21). La cuenta ya debe estar
+   * bloqueada.
+   */
+  async quitarGrupoPrincipal(
+    tx: Prisma.TransactionClient,
+    usuarioId: string,
+    grupoIds: string[],
+  ): Promise<void> {
+    await tx.preferenciaEstudiante.updateMany({
+      where: { usuarioId, grupoPrincipalId: { in: grupoIds } },
+      data: { grupoPrincipalId: null, actualizadoEn: new Date() },
+    });
+  }
+
   /** Los tutores con cuenta activa, por nombre. */
   async tutores(): Promise<{ id: string; nombre: string; correo: string | null }[]> {
     const cuentas = await this.prisma.usuario.findMany({
@@ -350,8 +365,11 @@ export class IdentidadService {
   }
 
   /** El nombre de cada cuenta, por su identificador. Omite las suprimidas (RN-19). */
-  async nombresDe(ids: string[]): Promise<Map<string, string>> {
-    const cuentas = await this.prisma.usuario.findMany({
+  async nombresDe(
+    ids: string[],
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<Map<string, string>> {
+    const cuentas = await db.usuario.findMany({
       where: { id: { in: ids }, estadoCuenta: { not: 'ELIMINADA_O_ANONIMIZADA' } },
       select: { id: true, nombreOSeudonimo: true },
     });
