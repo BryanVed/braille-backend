@@ -1,0 +1,132 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { z } from 'zod';
+import { hoyEnBogota } from '../comun/fecha.js';
+import { CONFIGURACION, type Configuracion } from '../config/configuracion.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { exigirTextoDefinitivo } from './autorizacion-datos.js';
+import { campoAutorizacion, crearCampoNombre } from './campos-de-cuenta.js';
+import { CodigosService, type CodigoNuevo } from './codigos.service.js';
+import { guardarCuenta } from './guardar-cuenta.js';
+
+const MAYORIA_DE_EDAD = 18;
+const EDAD_MAXIMA = 120;
+const EDAD_INVALIDA = `Escriba la edad en años, con números. Debe ser de ${MAYORIA_DE_EDAD} a ${EDAD_MAXIMA}.`;
+
+/** Datos de un estudiante adulto (RF-27). */
+const camposDeEstudiante = {
+  nombre: crearCampoNombre('Escriba el nombre o el seudónimo del estudiante.'),
+  edad: z
+    .number({ error: EDAD_INVALIDA })
+    .superRefine((edad, contexto) => {
+      if (!Number.isInteger(edad) || edad < 0 || edad > EDAD_MAXIMA) {
+        contexto.addIssue(EDAD_INVALIDA);
+      } else if (edad < MAYORIA_DE_EDAD) {
+        contexto.addIssue(
+          'Para menores de 18 años, haga primero el registro previo. No se guardó ningún dato.',
+        );
+      }
+    })
+    .meta({ type: 'integer', minimum: MAYORIA_DE_EDAD, maximum: EDAD_MAXIMA }),
+  autorizacion: campoAutorizacion,
+};
+export type DatosDeEstudiante = z.infer<z.ZodObject<typeof camposDeEstudiante>>;
+
+export interface Estudiante {
+  id: string;
+  nombre: string;
+  estado: 'ACTIVA' | 'REGISTRO_PREVIO';
+  esMenorDeEdad: boolean;
+  /** Solo en un registro previo: si ya tiene la autorización vigente del acudiente. */
+  tieneAutorizacion?: boolean;
+  esCuentaDePrueba: boolean;
+}
+
+/**
+ * Lo que `identidad` ofrece a los demás módulos (ADR-0022). No comprueba si el estudiante es propio: eso
+ * lo sabe `grupos`.
+ */
+@Injectable()
+export class IdentidadService {
+  /** Reglas de los datos que recibe `crearEstudiante`. Con ellas arma `grupos` el cuerpo de su operación. */
+  static readonly camposDeEstudiante = camposDeEstudiante;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly codigos: CodigosService,
+    @Inject(CONFIGURACION) private readonly configuracion: Configuracion,
+  ) {}
+
+  /** Responde `503` en producción mientras el texto de la autorización sea el ficticio. */
+  comprobarQueSePuedenCrear(): void {
+    exigirTextoDefinitivo(this.configuracion);
+  }
+
+  /** Ver `CodigosService.conCodigoNuevo`: el trabajo abre su propia transacción. */
+  conCodigoNuevo<T>(trabajo: (codigo: CodigoNuevo) => Promise<T>): Promise<T> {
+    return this.codigos.conCodigoNuevo(trabajo);
+  }
+
+  /** Guarda la cuenta activa, con el rol, la autorización, las preferencias y el código (RN-04). */
+  async crearEstudiante(
+    tx: Prisma.TransactionClient,
+    { nombre, edad, autorizacion }: DatosDeEstudiante,
+    { codigo, creadorId }: { codigo: CodigoNuevo; creadorId: string },
+    ahora: Date,
+  ): Promise<string> {
+    const { id: rolId } = await tx.rol.findUniqueOrThrow({
+      where: { nombre: 'estudiante' },
+      select: { id: true },
+    });
+    const cuenta = { nombre, rolId, versionAutorizacion: autorizacion.version, creadorId };
+    return guardarCuenta(tx, { ...cuenta, estudiante: { edad, codigoHash: codigo.huella } }, ahora);
+  }
+
+  /** Los estudiantes con cuenta activa o en registro previo, por nombre. Sin `ids`, todos. */
+  async estudiantes(ids?: string[], ahora = new Date()): Promise<Estudiante[]> {
+    const cuentas = await this.prisma.usuario.findMany({
+      where: {
+        id: { in: ids },
+        estadoCuenta: { in: ['ACTIVA', 'PREREGISTRO_MENOR'] },
+        roles: { some: { rol: { nombre: 'estudiante' } } },
+      },
+      select: {
+        id: true,
+        nombreOSeudonimo: true,
+        estadoCuenta: true,
+        esMenorEdad: true,
+        esCuentaPrueba: true,
+        autorizaciones: {
+          where: {
+            tipo: 'TRATAMIENTO_DATOS',
+            otorgadoPor: 'ACUDIENTE',
+            fechaRetiro: null,
+            OR: [{ vigenteHasta: null }, { vigenteHasta: { gte: hoyEnBogota(ahora) } }],
+          },
+          select: { id: true },
+        },
+      },
+      orderBy: [{ nombreOSeudonimo: 'asc' }, { id: 'asc' }],
+    });
+    return cuentas.map((cuenta) => {
+      const enRegistroPrevio = cuenta.estadoCuenta === 'PREREGISTRO_MENOR';
+      return {
+        id: cuenta.id,
+        nombre: cuenta.nombreOSeudonimo,
+        estado: enRegistroPrevio ? 'REGISTRO_PREVIO' : 'ACTIVA',
+        esMenorDeEdad: cuenta.esMenorEdad,
+        ...(enRegistroPrevio && { tieneAutorizacion: cuenta.autorizaciones.length > 0 }),
+        esCuentaDePrueba: cuenta.esCuentaPrueba,
+      };
+    });
+  }
+
+  /** El nombre de cada cuenta, por su identificador. Omite las suprimidas (RN-19). */
+  async nombresDe(ids: string[]): Promise<Map<string, string>> {
+    const cuentas = await this.prisma.usuario.findMany({
+      where: { id: { in: ids }, estadoCuenta: { not: 'ELIMINADA_O_ANONIMIZADA' } },
+      select: { id: true, nombreOSeudonimo: true },
+    });
+    return new Map(cuentas.map(({ id, nombreOSeudonimo }) => [id, nombreOSeudonimo]));
+  }
+}

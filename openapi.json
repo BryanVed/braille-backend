@@ -332,6 +332,91 @@
           "usuarios"
         ]
       }
+    },
+    "/v1/estudiantes": {
+      "post": {
+        "description": "La cuenta queda activa y con las preferencias iniciales. Si la crea un tutor, el estudiante queda vinculado con él. Si la crea un administrador, queda sin tutor. El código de acceso está solo en esta respuesta. Si se repite la petición, se crea otra cuenta.",
+        "operationId": "EstudiantesController_crear",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeEstudiante"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "La cuenta quedó creada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstudianteCreado"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta un dato, no tiene el formato esperado, la persona es menor de 18 años o la autorización no es la vigente (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "503": {
+            "description": "Falta el texto definitivo de la autorización (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Crea la cuenta de un estudiante de 18 años o más",
+        "tags": [
+          "estudiantes"
+        ]
+      },
+      "get": {
+        "description": "Un tutor recibe los que tienen un vínculo activo con él. Un administrador los recibe todos, con sus tutores. No trae el código, el correo ni la edad.",
+        "operationId": "EstudiantesController_listar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Puede estar vacía.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EstudianteDeLaLista"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Lista los estudiantes, por nombre",
+        "tags": [
+          "estudiantes"
+        ]
+      }
     }
   },
   "info": {
@@ -578,6 +663,134 @@
           "nombre",
           "correo",
           "rol"
+        ]
+      },
+      "DatosDeEstudiante": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Hasta 100 caracteres. No cuentan los espacios alrededor.",
+            "example": "Ana"
+          },
+          "edad": {
+            "type": "integer",
+            "minimum": 18,
+            "maximum": 120
+          },
+          "autorizacion": {
+            "type": "object",
+            "properties": {
+              "confirmada": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "description": "La persona ya autorizó el tratamiento de sus datos personales."
+              },
+              "version": {
+                "type": "string",
+                "description": "La del texto que autorizó la persona. Debe ser la vigente."
+              }
+            },
+            "required": [
+              "confirmada",
+              "version"
+            ],
+            "additionalProperties": false,
+            "description": "Autorización de tratamiento de datos personales (Ley 1581 de 2012)."
+          }
+        },
+        "required": [
+          "nombre",
+          "edad",
+          "autorizacion"
+        ],
+        "additionalProperties": false
+      },
+      "EstudianteCreado": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ana"
+          },
+          "codigo": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "description": "Código de acceso, como texto. Se muestra solo aquí: no se puede volver a consultar."
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "codigo"
+        ]
+      },
+      "TutorDeEstudiante": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ana"
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
+        ]
+      },
+      "EstudianteDeLaLista": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ana",
+            "description": "El nombre o el seudónimo."
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "ACTIVA",
+              "REGISTRO_PREVIO"
+            ]
+          },
+          "esMenorDeEdad": {
+            "type": "boolean"
+          },
+          "tieneAutorizacion": {
+            "type": "boolean",
+            "description": "Solo en un registro previo: si ya tiene la autorización vigente del acudiente."
+          },
+          "esCuentaDePrueba": {
+            "type": "boolean",
+            "description": "Solo la recibe un administrador."
+          },
+          "tutores": {
+            "description": "Los que tienen un vínculo activo. Solo los recibe un administrador.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TutorDeEstudiante"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "estado",
+          "esMenorDeEdad"
         ]
       }
     }

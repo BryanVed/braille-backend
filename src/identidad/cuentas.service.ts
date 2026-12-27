@@ -2,55 +2,24 @@ import { ConflictException, Inject, Injectable, ServiceUnavailableException } fr
 import { z } from 'zod';
 import { MINUTO } from '../comun/limite.js';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion.js';
-import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AUTORIZACION_DATOS } from './autorizacion-datos.js';
+import { exigirTextoDefinitivo } from './autorizacion-datos.js';
+import { campoAutorizacion, crearCampoNombre } from './campos-de-cuenta.js';
 import { CorreoService } from './correo.service.js';
 import { crearCampoCorreo, normalizarCorreo } from './credenciales.js';
+import { esDatoRepetido } from './dato-repetido.js';
 import { EnlacesService } from './enlaces.service.js';
-import { faltasDeNombre, guardarCuenta } from './guardar-cuenta.js';
+import { guardarCuenta } from './guardar-cuenta.js';
 
 /** Si cambia, cambia también el texto del correo (E4-17). */
 const DURACION = 24 * 60 * MINUTO;
 
-// Los escucha el administrador: los datos son de otra persona.
-const SIN_NOMBRE = 'Escriba el nombre de la persona.';
-const SIN_CORREO = 'Escriba el correo de la persona.';
-const SIN_CONFIRMAR = 'Confirme que la persona autorizó el tratamiento de sus datos.';
-const OTRA_VERSION =
-  'El texto de la autorización cambió. Revíselo con la persona y vuelva a intentarlo.';
-
 export const esquemaCuenta = z
   .strictObject({
-    nombre: z
-      .string({ error: SIN_NOMBRE })
-      .superRefine((texto, contexto) => {
-        for (const falta of faltasDeNombre(texto.trim(), SIN_NOMBRE)) contexto.addIssue(falta);
-        // PostgreSQL no guarda el carácter nulo, y los demás no se escuchan.
-        if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(texto.trim()))
-          contexto.addIssue('Quite las tabulaciones y los saltos de línea.');
-      })
-      .meta({
-        description: 'Hasta 100 caracteres. No cuentan los espacios alrededor.',
-        example: 'Ana',
-      }),
-    correo: crearCampoCorreo(SIN_CORREO),
+    nombre: crearCampoNombre('Escriba el nombre de la persona.'),
+    correo: crearCampoCorreo('Escriba el correo de la persona.'),
     rol: z.enum(['TUTOR', 'ADMINISTRADOR'], { error: 'Elija un rol: tutor o administrador.' }),
-    autorizacion: z
-      .strictObject(
-        {
-          confirmada: z.literal(true, { error: SIN_CONFIRMAR }).meta({
-            description: 'La persona ya autorizó el tratamiento de sus datos personales.',
-          }),
-          version: z
-            .string({ error: OTRA_VERSION })
-            .refine((version) => version === AUTORIZACION_DATOS.version, OTRA_VERSION)
-            .meta({ description: 'La del texto que autorizó la persona. Debe ser la vigente.' }),
-        },
-        // Un campo de más conserva su propio mensaje.
-        { error: ({ code }) => (code === 'invalid_type' ? SIN_CONFIRMAR : undefined) },
-      )
-      .meta({ description: 'Autorización de tratamiento de datos personales (Ley 1581 de 2012).' }),
+    autorizacion: campoAutorizacion,
   })
   .meta({ id: 'DatosDeCuenta' });
 export type DatosDeCuenta = z.infer<typeof esquemaCuenta>;
@@ -84,7 +53,12 @@ export class CuentasService {
           });
           const usuarioId = await guardarCuenta(
             tx,
-            { ...cuenta, rolId, versionAutorizacion: autorizacion.version, administradorId },
+            {
+              ...cuenta,
+              rolId,
+              versionAutorizacion: autorizacion.version,
+              creadorId: administradorId,
+            },
             ahora,
           );
           const enlace = { usuarioId, duracion: DURACION };
@@ -93,7 +67,7 @@ export class CuentasService {
         { isolationLevel: 'ReadCommitted' },
       )
       .catch((error: unknown) => {
-        if (!esCorreoRepetido(error)) throw error;
+        if (!esDatoRepetido(error, 'Usuario_correo_key')) throw error;
         throw new ConflictException('Ese correo ya es de otra cuenta. No se creó la cuenta.');
       });
 
@@ -111,12 +85,7 @@ export class CuentasService {
           'se creó la cuenta.',
       );
     }
-    if (this.configuracion.entorno === 'production' && AUTORIZACION_DATOS.esFicticia) {
-      throw new ServiceUnavailableException(
-        'Todavía no se pueden crear cuentas: falta el texto definitivo de la autorización de ' +
-          'datos. No se creó la cuenta.',
-      );
-    }
+    exigirTextoDefinitivo(this.configuracion);
   }
 
   private enviarEnlace(para: string, token: string): Promise<void> {
@@ -130,17 +99,4 @@ export class CuentasService {
         'contraseña con este mismo correo.',
     });
   }
-}
-
-/**
- * Reconoce solo la restricción única del correo, que también decide entre dos creaciones simultáneas.
- * Cualquier otro dato repetido es una falla de la API.
- */
-function esCorreoRepetido(error: unknown): boolean {
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002')
-    return false;
-  const { driverAdapterError } = (error.meta ?? {}) as {
-    driverAdapterError?: { cause?: { constraint?: { index?: string } } };
-  };
-  return driverAdapterError?.cause?.constraint?.index === 'Usuario_correo_key';
 }

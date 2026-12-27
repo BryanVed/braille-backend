@@ -7,6 +7,12 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- `POST /v1/estudiantes`: un tutor o un administrador crea la cuenta de un estudiante de 18 años o más (RF-27, RN-04, RN-14). En una transacción quedan la cuenta activa, el rol, la autorización de datos del titular, las preferencias iniciales, el código de acceso y, si la crea un tutor, el vínculo con él. Con menos de 18 años responde `400` y no guarda nada. En producción responde `503` mientras el texto de la autorización sea ficticio.
+- `GET /v1/estudiantes`: el tutor ve los que tienen un vínculo activo con él; el administrador, todos, con sus tutores (RF-29, RN-02).
+- Código de acceso de seis cifras (RN-06, ADR-0024). Está solo en la respuesta que lo crea; la base guarda su huella HMAC-SHA-256. Si ya es de otra cuenta, se genera otro, con 5 intentos en total. Todavía no abre una sesión: eso llega con RF-30.
+- Variable `SECRETO_CODIGOS`, de 32 caracteres como mínimo. **En producción es obligatoria:** sin ella no arrancan la API, la carga inicial ni el comando del primer administrador. En desarrollo hay un valor público por defecto. `docker-compose.yml` lleva ese mismo valor, porque la imagen corre como producción.
+- Módulo `grupos`, con los vínculos entre tutores y estudiantes (ADR-0022), e `IdentidadService`, el servicio público de `identidad`.
+- Texto ficticio propio para la autorización que da el acudiente, con su versión. Todavía no lo usa ninguna operación.
 - `POST /v1/usuarios`: un administrador crea la cuenta de un tutor o de otro administrador (RF-56, RF-29, RN-11, RN-14). En una transacción quedan la cuenta activa sin contraseña, el rol, la autorización de datos y un enlace de 24 horas, que llega al correo de la persona y no aparece en la respuesta. Un correo en uso responde `409`. En producción responde `503` mientras falte el servicio de correo o el texto definitivo de la autorización.
 - `POST /v1/recuperacion-contrasena`: pide un enlace de un solo uso, de 1 hora, para tutores y administradores (RF-56, RN-13, ADR-0021). Responde `202` siempre igual, sin esperar la búsqueda de la cuenta ni el envío. La base guarda solo la huella del token.
 - `POST /v1/recuperacion-contrasena/cambio`: crea la contraseña nueva con el enlace. En una transacción cambia la huella, invalida los demás enlaces de la cuenta y cierra las sesiones abiertas con contraseña. Un enlace que no sirve recibe siempre el mismo `410`. No abre una sesión.
@@ -33,6 +39,7 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Cambiado
 
+- Una consulta (GET o HEAD) que se abre desde un enlace de otro sitio ya no extiende la sesión de acceso (ADR-0021, sección 4). Sigue exigiendo la sesión y el rol.
 - `ORIGENES_WEB` se valida al arrancar: una lista vacía o un origen con barra final, ruta o comodín detiene la API y dice cómo corregirlo. Antes se aceptaba, aunque nunca coincidía con el del navegador.
 - `README.md`: los próximos pasos usan los números de la especificación 0.6.2.
 - Los alcances válidos en el título del PR (`.github/workflows/pr-title.yml`) son los de `docs/metodologia/flujo-de-trabajo.md`, iguales en los dos repos: `dispositivo`, `lectura`, `escritura`, `narracion`, `progreso`, `usuarios`, `dominio`, `api`, `ui`, `ci` y `deps`. Se quitan `identidad`, `contenidos`, `reportes`, `salud` y `prisma`.
