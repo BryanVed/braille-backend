@@ -213,7 +213,9 @@ export class EstudiantesController {
     description: 'El registro previo quedó hecho.',
   })
   @ApiBadRequestResponse({
-    description: 'Se envió un dato del menor u otro que no se espera (Problem Details).',
+    description:
+      'Se envió un dato del menor u otro que no se espera, o el tutor no es un identificador válido ' +
+      '(Problem Details).',
   })
   @ApiForbiddenResponse({
     description:
@@ -242,8 +244,8 @@ export class EstudiantesController {
   @ApiNoContentResponse({ description: 'La autorización quedó registrada.' })
   @ApiBadRequestResponse({
     description:
-      'Falta confirmar la firma, la versión no es la vigente, la fecha no es válida o se envió un dato que ' +
-      'no se espera (Problem Details).',
+      'Falta confirmar la firma, la versión no es la vigente, la fecha o el identificador no son válidos, o se ' +
+      'envió un dato que no se espera (Problem Details).',
   })
   @ApiForbiddenResponse({ description: SOLO_ADMINISTRADOR })
   @ApiNotFoundResponse({
@@ -276,7 +278,8 @@ export class EstudiantesController {
   @ApiOkResponse({ type: EstudianteCreado, description: 'La cuenta quedó activa.' })
   @ApiBadRequestResponse({
     description:
-      'Falta un dato, no tiene el formato esperado o la persona tiene 18 años o más (Problem Details).',
+      'Falta un dato, no tiene el formato esperado, la persona tiene 18 años o más, o el identificador no es ' +
+      'válido (Problem Details).',
   })
   @ApiForbiddenResponse({ description: SIN_PERMISO })
   @ApiNotFoundResponse({ description: NO_ENCONTRADO })

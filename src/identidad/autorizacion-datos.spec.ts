@@ -1,4 +1,8 @@
-import { AUTORIZACION_ACUDIENTE, AUTORIZACION_DATOS } from './autorizacion-datos.js';
+import {
+  AUTORIZACION_ACUDIENTE,
+  AUTORIZACION_DATOS,
+  VERSION_FICTICIA,
+} from './autorizacion-datos.js';
 
 describe('Textos de la autorización de datos (RNF-05, RN-14)', () => {
   it('el titular y el acudiente aceptan textos distintos, cada uno con su versión', () => {
@@ -12,6 +16,7 @@ describe('Textos de la autorización de datos (RNF-05, RN-14)', () => {
   ])('el del %s sigue siendo ficticio, lo dice y su versión cabe en la base', (_quien, texto) => {
     expect(texto.esFicticia).toBe(true);
     expect(texto.texto).toContain('TEXTO FICTICIO');
+    expect(texto.version.startsWith(VERSION_FICTICIA)).toBe(true);
     expect(texto.version.length).toBeLessThanOrEqual(20);
   });
 });

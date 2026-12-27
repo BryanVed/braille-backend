@@ -253,8 +253,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
     de un estudiante ajeno.
   - Código de 6 dígitos (RF-30): lo genera el sistema cuando el tutor o el administrador crea la
     cuenta. Tras 3 intentos fallidos el acceso se bloquea 5 minutos (cifras por ajustar en pruebas).
-  - Cuenta de un menor de 18 años: queda pendiente hasta que el administrador registre la autorización
-    del acudiente (RF-27, RF-51).
+  - Cuenta de un menor de 18 años: queda en registro previo hasta que el administrador registre la
+    autorización del acudiente y después se active con su nombre y su edad (RF-27, RF-51).
   - Autoregistro (RF-38): solo para adultos. Si la edad declarada es menor de 18 años, no se crea la
     cuenta. La cuenta queda marcada como `autoregistro`.
   - Tutores y administradores: correo y contraseña (Argon2id). El tutor que se registra queda pendiente
@@ -290,13 +290,17 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   autorización la fila solo tiene el seudónimo, la marca de menor, el rol y el vínculo; ningún
   mensaje repite un dato rechazado. `registrarAutorizacion` bloquea también a quien la registra. La
   fecha de la firma se compara con el día en Bogotá (`diaEnBogota`), nunca con el del servidor.
-  Falta renovar una autorización vencida (RN-14).
+  Falta renovar una autorización vencida (RN-14). En producción no vale una cuya versión empiece por
+  `VERSION_FICTICIA`: la de todo texto ficticio empieza así.
+- **Lista de un tutor** (`propios`): sus dos consultas van en una transacción `RepeatableRead`. Si
+  no, quien acaba de perder el vínculo podría recibir el nombre de un menor recién activado.
 - **Seudónimo del menor** (`identidad/seudonimo.ts`): sale al azar. El orden de los bloqueos es
   primero las cuentas, con `IdentidadService.bloquear`, y después
   `pg_advisory_xact_lock(BLOQUEO_DE_SEUDONIMOS)`, una sola clave para todos. Una palabra nueva no
   puede ofender, ser un nombre de persona ni hablar de la vista.
-- **Cuenta de prueba** (RN-44): no lleva autorización, código ni tutor, y es la única cuenta
-  activa que se crea en producción con el texto ficticio. `guardarCuenta` siempre guarda una autorización: no la usa.
+- **Cuenta de prueba** (RN-44): no lleva autorización, código ni tutor, y es la única cuenta activa
+  que se crea en producción con el texto ficticio. `guardarCuenta` siempre guarda una autorización:
+  no la usa.
 - **Código del estudiante** (`identidad/codigos.service.ts`, ADR-0024): la base guarda solo la
   huella HMAC, y el texto va únicamente en la respuesta que lo crea. La unicidad la decide
   `uq_usuario_codigo_acceso`: todo lo que guarde un código va dentro de `conCodigoNuevo`, que repite

@@ -4,7 +4,11 @@ import { hoyEnBogota, inicioDelDiaEnBogota } from '../comun/fecha.js';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { exigirTextoDefinitivo, exigirTextoDelAcudiente } from './autorizacion-datos.js';
+import {
+  exigirTextoDefinitivo,
+  exigirTextoDelAcudiente,
+  VERSION_FICTICIA,
+} from './autorizacion-datos.js';
 import {
   campoAutorizacion,
   camposDeAutorizacionDelAcudiente,
@@ -323,6 +327,11 @@ export class IdentidadService {
             tipo: 'TRATAMIENTO_DATOS',
             otorgadoPor: 'ACUDIENTE',
             fechaRetiro: null,
+            // La base pudo usarse antes en desarrollo.
+            versionFormato:
+              this.configuracion.entorno === 'production'
+                ? { not: { startsWith: VERSION_FICTICIA } }
+                : undefined,
             OR: [{ vigenteHasta: null }, { vigenteHasta: { gte: hoyEnBogota(ahora) } }],
           },
           select: { id: true },

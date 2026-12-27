@@ -1,6 +1,9 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { Configuracion } from '../config/configuracion.js';
 
+/** Con esto empieza la versión de todo texto ficticio. Una autorización así no vale en producción. */
+export const VERSION_FICTICIA = 'ficticia';
+
 export interface AutorizacionDatos {
   version: string;
   texto: string;

@@ -1,8 +1,8 @@
 import { randomInt } from 'node:crypto';
 
 /**
- * Plantas, animales, paisajes e instrumentos. Ninguna es un nombre de persona, un insulto, un rasgo del
- * cuerpo ni una palabra sobre la vista. Al agregar una, revisar lo mismo.
+ * Plantas, animales, paisajes e instrumentos. Ninguna es un nombre de persona, un insulto, un apodo, un rasgo
+ * del cuerpo ni una palabra sobre la vista, en Colombia o en Venezuela. Al agregar una, revisar lo mismo.
  */
 export const PALABRAS = [
   'Acordeón',
@@ -27,10 +27,7 @@ export const PALABRAS = [
   'Laguna',
   'Maíz',
   'Manantial',
-  'Maraca',
-  'Marimba',
   'Montaña',
-  'Orquídea',
   'Páramo',
   'Planeta',
   'Roble',
@@ -38,9 +35,7 @@ export const PALABRAS = [
   'Tambor',
   'Tiple',
   'Trébol',
-  'Tucán',
   'Turpial',
-  'Violín',
   'Volcán',
 ] as const;
 

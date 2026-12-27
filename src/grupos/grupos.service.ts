@@ -285,12 +285,18 @@ export class GruposService {
   }
 
   private async propios(tutorId: string): Promise<EstudianteVisible[]> {
-    const vinculos = await this.prisma.vinculoTutorEstudiante.findMany({
-      where: { tutorId, activo: true },
-      select: { estudianteId: true },
-    });
-    const estudiantes = await this.identidad.estudiantes(
-      vinculos.map(({ estudianteId }) => estudianteId),
+    // Las dos consultas ven el mismo instante. Si no, quien acaba de perder el vínculo podría recibir el
+    // nombre de un menor que se activó después.
+    const estudiantes = await this.prisma.$transaction(
+      async (tx) => {
+        const vinculos = await tx.vinculoTutorEstudiante.findMany({
+          where: { tutorId, activo: true },
+          select: { estudianteId: true },
+        });
+        const ids = vinculos.map(({ estudianteId }) => estudianteId);
+        return this.identidad.estudiantes(ids, new Date(), tx);
+      },
+      { isolationLevel: 'RepeatableRead' },
     );
     return estudiantes.map(({ id, nombre, estado, esMenorDeEdad, tieneAutorizacion }) => ({
       id,

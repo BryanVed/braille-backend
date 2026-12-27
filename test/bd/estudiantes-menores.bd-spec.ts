@@ -3,7 +3,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { inject, vi } from 'vitest';
 import { ROLES } from '../../src/carga-inicial/catalogo.js';
 import type { SesionVigente } from '../../src/comun/acceso.js';
-import { diaEnBogota, inicioDelDiaEnBogota } from '../../src/comun/fecha.js';
+import { diaEnBogota, hoyEnBogota, inicioDelDiaEnBogota } from '../../src/comun/fecha.js';
 import type { NombreRol } from '../../src/comun/roles.js';
 import type { Configuracion } from '../../src/config/configuracion.js';
 import type { Prisma } from '../../src/generated/prisma/client.js';
@@ -70,6 +70,7 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
   });
   afterEach(() => {
     for (const { value } of vi.mocked(codigos.generar).mock.results) secretos.add(String(value));
+    for (const { value } of vi.mocked(generarSeudonimo).mock.results) secretos.add(String(value));
     vi.restoreAllMocks();
     for (const dato of secretos) expect(registro.join('\n')).not.toContain(dato);
     expect(registro.join('\n')).not.toMatch(new RegExp(`edad\\w*\\W+${EDAD}`, 'i'));
@@ -136,6 +137,22 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
         headers: { cookie: `__Host-sesion_acceso=${token}` },
       })
     ).json();
+
+  /** La misma base con la API en producción y el texto del acudiente todavía ficticio. */
+  async function enProduccion(trabajo: (produccion: NestFastifyApplication) => Promise<void>) {
+    vi.stubEnv('NODE_ENV', 'production');
+    const base = new PrismaService({
+      urlBaseDeDatos: inject('urlBaseDePruebasApi'),
+    } as Configuracion);
+    const produccion = await crearApp({ base, registro });
+    vi.unstubAllEnvs();
+    try {
+      expect(AUTORIZACION_ACUDIENTE.esFicticia).toBe(true);
+      await trabajo(produccion);
+    } finally {
+      await produccion.close();
+    }
+  }
 
   /** La fila completa, con todo lo que cuelga de ella. */
   const cuentaDe = (id: string) =>
@@ -288,15 +305,7 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
     });
 
     it('en producción, con el texto ficticio, se permite', async () => {
-      vi.stubEnv('NODE_ENV', 'production');
-      const base = new PrismaService({
-        urlBaseDeDatos: inject('urlBaseDePruebasApi'),
-      } as Configuracion);
-      const produccion = await crearApp({ base, registro });
-      vi.unstubAllEnvs();
-      try {
-        expect(AUTORIZACION_ACUDIENTE.esFicticia).toBe(true);
-
+      await enProduccion(async (produccion) => {
         const r = await pedir(PREVIOS, deTutor, undefined, produccion);
         const firmada = await pedir(
           `${ESTUDIANTES}/${r.json().id}/autorizacion-acudiente`,
@@ -307,9 +316,16 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
 
         expect([r.statusCode, firmada.statusCode]).toEqual([201, 503]);
         expect((await cuentaDe(r.json().id)).autorizaciones).toEqual([]);
-      } finally {
-        await produccion.close();
-      }
+      });
+    });
+
+    it('al activar la cuenta, el seudónimo queda libre', async () => {
+      const id = await autorizado();
+      const { nombreOSeudonimo: seudonimo } = await cuentaDe(id);
+      await activar(id);
+      vi.mocked(generarSeudonimo).mockReturnValueOnce(seudonimo);
+
+      expect((await registrar()).json().seudonimo).toBe(seudonimo);
     });
   });
 
@@ -350,6 +366,8 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
       const { id } = (await registrar(deAdministrador)).json();
 
       expect((await autorizar(id)).statusCode).toBe(204);
+      expect((await activar(id, deAdministrador)).statusCode).toBe(200);
+      expect((await cuentaDe(id)).vinculosComoEstudiante).toEqual([]);
     });
 
     it('caso 187: un tutor no la registra, exista o no el estudiante', async () => {
@@ -437,10 +455,10 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
     });
   });
 
-  const vencer = (usuarioId: string) =>
+  const vencer = (usuarioId: string, dias = 1) =>
     db.registroAutorizacion.updateMany({
       where: { usuarioId },
-      data: { vigenteHasta: new Date(Date.now() - 2 * DIA) },
+      data: { vigenteHasta: new Date(hoyEnBogota().getTime() - dias * DIA) },
     });
 
   describe('la activación', () => {
@@ -521,6 +539,39 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
       expect(await cuentaDe(id)).toEqual(antes);
     });
 
+    it('caso 190: la autorización vale todavía el día en que vence', async () => {
+      const id = await autorizado();
+      await vencer(id, 0);
+
+      expect((await activar(id)).statusCode).toBe(200);
+    });
+
+    it('caso 190: en producción no sirve una autorización con el texto ficticio', async () => {
+      const id = await autorizado();
+      const antes = await cuentaDe(id);
+
+      await enProduccion(async (produccion) => {
+        const enviar = () =>
+          pedir(
+            `${ESTUDIANTES}/${id}/activacion`,
+            deTutor,
+            { nombre: NOMBRE, edad: 13 },
+            produccion,
+          );
+        const conElFicticio = await enviar();
+        AUTORIZACION_ACUDIENTE.esFicticia = false;
+        const conElDefinitivo = await enviar().finally(
+          () => (AUTORIZACION_ACUDIENTE.esFicticia = true),
+        );
+
+        for (const r of [conElFicticio, conElDefinitivo]) {
+          expect(r.statusCode).toBe(409);
+          expect(r.json().detail).toBe(SIN_AUTORIZACION);
+        }
+      });
+      expect(await cuentaDe(id)).toEqual(antes);
+    });
+
     it('caso 190: con 18 años, 400 y sigue en registro previo', async () => {
       const id = await autorizado();
       const antes = await cuentaDe(id);
@@ -588,6 +639,24 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
   });
 
   describe('carreras', () => {
+    it('si termina el vínculo mientras se arma la lista, el tutor no recibe el nombre', async () => {
+      const id = await autorizado();
+      const antes = await lista();
+      vi.spyOn(identidad, 'estudiantes').mockImplementationOnce(async (...datos) => {
+        const { statusCode } = await app.inject({
+          method: 'DELETE',
+          url: `${ESTUDIANTES}/${id}/tutores/${tutor}`,
+          headers: { cookie: `__Host-sesion_acceso=${deAdministrador}` },
+        });
+        expect(statusCode).toBe(204);
+        expect((await activar(id, deAdministrador)).statusCode).toBe(200);
+        return identidad.estudiantes(...datos);
+      });
+
+      expect(await lista()).toEqual(antes);
+      expect(await lista()).toEqual([]);
+    });
+
     /** La base conserva las filas de otras corridas: uno al azar podría estar ocupado. */
     async function codigoLibre(): Promise<string> {
       const codigo = codigos.generar();
@@ -665,26 +734,23 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
     });
 
     it('registrar la autorización bloquea también a quien la registra, en el mismo orden', async () => {
+      // Su identificador es menor que el del estudiante. Si no se bloqueara al empezar, la operación
+      // tendría ya la cuenta del estudiante cuando la clave foránea la hiciera esperar.
+      const primero = await guardarPersona(['ADMINISTRADOR'], {
+        id: `00000000${randomUUID().slice(8)}`,
+      });
       const id = await previo();
-      const [menor, mayor] = [id, administrador].sort() as [string, string];
+      expect(primero < id).toBe(true);
 
       await enCarrera(
         db,
-        (tx) => identidad.bloquear(tx, [menor]),
-        (tx) =>
-          con(tx).registrarAutorizacion(id, firma(), sesionDe(administrador, 'ADMINISTRADOR')),
-        // Falla si la que espera ya tiene la otra cuenta.
-        (tx) => tx.$queryRaw`SELECT id FROM "Usuario" WHERE id = ${mayor}::uuid FOR UPDATE NOWAIT`,
-      );
-      const otro = await previo();
-      await enCarrera(
-        db,
-        (tx) => identidad.bloquear(tx, [administrador]),
-        (tx) =>
-          con(tx).registrarAutorizacion(otro, firma(), sesionDe(administrador, 'ADMINISTRADOR')),
+        (tx) => identidad.bloquear(tx, [primero]),
+        (tx) => con(tx).registrarAutorizacion(id, firma(), sesionDe(primero, 'ADMINISTRADOR')),
+        // Falla si la que espera ya tiene la cuenta del estudiante.
+        (tx) => tx.$queryRaw`SELECT id FROM "Usuario" WHERE id = ${id}::uuid FOR UPDATE NOWAIT`,
       );
 
-      expect((await cuentaDe(otro)).autorizaciones).toHaveLength(1);
+      expect((await cuentaDe(id)).autorizaciones).toHaveLength(1);
     });
 
     it('casos 188 y 191: por la API, todo a la vez y sin interbloqueos', async () => {

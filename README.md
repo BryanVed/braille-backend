@@ -167,6 +167,8 @@ ningún dato del menor.
   a consultar.
 - **Seudónimos repetidos:** dos registros previos abiertos nunca comparten el suyo. Al activar una cuenta, el
   seudónimo queda libre: otro registro podría recibirlo y coincidir con un formato firmado antiguo.
+- **Autorización con el texto ficticio:** en producción no permite activar la cuenta, aunque se haya
+  registrado antes en desarrollo.
 - **Autorización vencida:** la renovación todavía no existe. Un registro previo con una autorización vencida y
   sin retirar no se puede activar ni volver a autorizar. Hoy ninguna operación pone una fecha de vencimiento.
 
