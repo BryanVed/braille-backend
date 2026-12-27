@@ -1,3 +1,4 @@
+import { faltasDeNombre } from '../comun/nombre.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AUTORIZACION_DATOS, type AutorizacionDatos } from './autorizacion-datos.js';
@@ -8,7 +9,7 @@ import {
   normalizarContrasena,
   normalizarCorreo,
 } from './credenciales.js';
-import { faltasDeNombre, guardarCuenta } from './guardar-cuenta.js';
+import { guardarCuenta } from './guardar-cuenta.js';
 import { Cancelado, type Terminal } from './terminal.js';
 
 export interface DatosDelAdministrador {

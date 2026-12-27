@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { hoyEnBogota, inicioDelDiaEnBogota } from '../comun/fecha.js';
+import { crearCampoNombre } from '../comun/nombre.js';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -9,11 +10,7 @@ import {
   exigirTextoDelAcudiente,
   VERSION_FICTICIA,
 } from './autorizacion-datos.js';
-import {
-  campoAutorizacion,
-  camposDeAutorizacionDelAcudiente,
-  crearCampoNombre,
-} from './campos-de-cuenta.js';
+import { campoAutorizacion, camposDeAutorizacionDelAcudiente } from './campos-de-cuenta.js';
 import { CodigosService, CodigoSinCambio, type CodigoNuevo } from './codigos.service.js';
 import { guardarCuenta } from './guardar-cuenta.js';
 import { BLOQUEO_DE_SEUDONIMOS, generarSeudonimo } from './seudonimo.js';

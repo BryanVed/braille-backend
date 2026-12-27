@@ -7,6 +7,9 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- `POST /v1/grupos`, `GET /v1/grupos` y `PATCH /v1/grupos/{id}`: un tutor crea sus grupos, los ve y les cambia el nombre (RF-31, RN-21, RN-22). Un grupo nuevo queda vacío y con la metodología predeterminada. Con un grupo ajeno o inexistente responde el mismo `404`. Un administrador que no es tutor recibe `403`. Todavía no se agregan estudiantes.
+- Migración `nombre_de_grupo_unico`: un tutor no tiene dos grupos con el mismo nombre, y la API responde `409`. No distingue las mayúsculas, los espacios de más ni la forma Unicode de una tilde; las tildes sí distinguen. **Exige PostgreSQL 17** o posterior, por la intercalación `pg_c_utf8`.
+- Módulo `contenidos`, que por ahora solo dice cuál es la metodología predeterminada (ADR-0022).
 - `POST /v1/estudiantes/registros-previos`: un tutor o un administrador hace el registro previo de un menor de 18 años (RF-27, RN-05). No recibe datos del menor: solo quedan un seudónimo generado, la marca de menor, el rol y, si corresponde, el vínculo con el tutor. También en producción con el texto ficticio.
 - Seudónimo de una palabra y cuatro cifras, como «Colibrí 4827». Un bloqueo de PostgreSQL impide que dos registros simultáneos reciban el mismo. Si ya existe, se genera otro, con 5 intentos en total.
 - `POST /v1/estudiantes/{id}/autorizacion-acudiente`: un administrador registra que el acudiente firmó (RF-51, RN-05, RN-14). Guarda la versión, la fecha de la firma y quién la registró, y rechaza cualquier dato del acudiente. La fecha va desde el 1 de enero de 2026 hasta hoy en Colombia. Si ya hay una sin retirar, responde `409`. En producción responde `503` mientras el texto del acudiente sea ficticio.
@@ -50,6 +53,7 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Cambiado
 
+- CORS admite `PATCH` para los orígenes de `ORIGENES_WEB`.
 - Una consulta (GET o HEAD) que se abre desde un enlace de otro sitio ya no extiende la sesión de acceso (ADR-0021, sección 4). Sigue exigiendo la sesión y el rol.
 - `ORIGENES_WEB` se valida al arrancar: una lista vacía o un origen con barra final, ruta o comodín detiene la API y dice cómo corregirlo. Antes se aceptaba, aunque nunca coincidía con el del navegador.
 - `README.md`: los próximos pasos usan los números de la especificación 0.6.2.

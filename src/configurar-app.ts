@@ -18,7 +18,7 @@ export function configurarApp(app: NestFastifyApplication, config: Configuracion
   app.enableCors({
     origin: config.origenesWeb,
     credentials: true,
-    methods: ['GET', 'HEAD', 'POST', 'DELETE'],
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
     exposedHeaders: ['Retry-After'],
   });
   app.enableCsrfProtection({ trustedOrigins: config.origenesWeb });

@@ -70,6 +70,8 @@ describe('API (e2e)', () => {
       '/v1/estudiantes/{id}/codigo',
       '/v1/estudiantes/{id}/tutores',
       '/v1/estudiantes/{id}/tutores/{tutorId}',
+      '/v1/grupos',
+      '/v1/grupos/{id}',
     ]);
   });
 });

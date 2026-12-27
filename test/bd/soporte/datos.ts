@@ -165,7 +165,7 @@ export const CONTENIDO: Sentencia[] = [
   modulo({ id: MODULO }),
   moduloPropio({ id: MODULO_PROPIO }),
   grupo({ id: GRUPO }),
-  grupo({ id: OTRO_GRUPO }),
+  grupo({ id: OTRO_GRUPO, nombre: 'Otro grupo' }),
 ];
 
 export const SIMBOLOS: Sentencia[] = [

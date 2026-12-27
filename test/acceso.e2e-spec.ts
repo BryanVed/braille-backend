@@ -393,7 +393,7 @@ describe('Acceso (ADR-0021, RF-29)', () => {
       expect(r.headers).toMatchObject({
         'access-control-allow-origin': SITIO,
         'access-control-allow-credentials': 'true',
-        'access-control-allow-methods': 'GET, HEAD, POST, DELETE',
+        'access-control-allow-methods': 'GET, HEAD, POST, PATCH, DELETE',
       });
     });
 
