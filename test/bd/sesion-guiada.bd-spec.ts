@@ -1061,11 +1061,16 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
 
     it('caso 283: si suprimen la cuenta de prueba, solo se puede cerrar', async () => {
       const id = await abierta(dePrueba(), deAdministrador);
+      const antes = await guardada(id);
+      const perfil = await preferencias(prueba);
       await suprimir(prueba);
 
       for (const operacion of SIN_CERRAR)
         expect(problema(await operacion(id, deAdministrador))).toEqual([404, SIN_PRACTICA]);
+      expect(await guardada(id)).toEqual(antes);
+      expect(await preferencias(prueba)).toEqual(perfil);
       expect((await cerrar(id, deAdministrador)).statusCode).toBe(204);
+      expect((await guardada(id)).fechaFin).not.toBeNull();
     });
 
     it('caso 296: quien acompaña debe ser otro, tutor y con la cuenta activa', async () => {
@@ -1543,18 +1548,21 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
     it('casos 290 y 312: por la API, ajustes y desconexiones a la vez que el cierre', async () => {
       const id = await abierta();
 
-      const [siempre, siSigueAbierta] = await Promise.all([
-        Promise.all([desconectar(id, deTutor, 2), cerrar(id), desconectar(id, deTutor, 1)]),
-        Promise.all([
-          ajustar(id, deTutor, { tiempoCierreS: 4 }),
-          ajustar(id, deTutor, { tiempoCierreS: 8 }),
-          avisar(id),
-          ajustar(id, deTutor, { tiempoCierreS: 12 }),
-        ]),
-      ]);
+      const SIEMPRE = [204];
+      const SI_SIGUE_ABIERTA = [204, 409];
+      const peticiones = [
+        [SI_SIGUE_ABIERTA, ajustar(id, deTutor, { tiempoCierreS: 4 })],
+        [SIEMPRE, desconectar(id, deTutor, 2)],
+        [SI_SIGUE_ABIERTA, ajustar(id, deTutor, { tiempoCierreS: 8 })],
+        [SI_SIGUE_ABIERTA, avisar(id)],
+        [SIEMPRE, cerrar(id)],
+        [SIEMPRE, desconectar(id, deTutor, 1)],
+        [SI_SIGUE_ABIERTA, ajustar(id, deTutor, { tiempoCierreS: 12 })],
+      ] as const;
+      const respuestas = await Promise.all(peticiones.map(([, peticion]) => peticion));
 
-      expect(siempre.map((r) => r.statusCode)).toEqual([204, 204, 204]);
-      for (const r of siSigueAbierta) expect([204, 409]).toContain(r.statusCode);
+      for (const [i, [admitidas]] of peticiones.entries())
+        expect(admitidas).toContain(respuestas[i]!.statusCode);
       const { tiempoCierreS, desconexiones, fechaFin } = await guardada(id);
       expect(fechaFin).not.toBeNull();
       expect(desconexiones).toBe(2);

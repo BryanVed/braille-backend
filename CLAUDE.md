@@ -320,9 +320,9 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   responde `204` aunque el estudiante ya sea ajeno o esté suprimido.
 - **Sesión guiada** (`progreso/sesiones-practica.service.ts`): todo cambio bloquea antes la cuenta del
   estudiante y la de quien la abrió, y comprueba `puedeSeguir` otra vez, porque esa persona pudo perder al
-  estudiante o el rol con la práctica abierta. Cerrar es la excepción: siempre puede quien la abrió. `finDe`
-  decide si terminó: tras una hora sin actividad, ya terminó aunque `fecha_fin` esté vacía. No mirar solo esa
-  columna. La anterior se cierra antes de guardar la nueva, por `uq_sesion_abierta`.
+  estudiante o el rol con la práctica abierta. Cerrar es la excepción: puede quien la abrió, si `@Roles` lo deja
+  pasar. `finDe` decide si terminó: tras una hora sin actividad, ya terminó aunque `fecha_fin` esté vacía. No
+  mirar solo esa columna. La anterior se cierra antes de guardar la nueva, por `uq_sesion_abierta`.
 - **La finalidad de una práctica decide el rol** de quien es tutor y administrador: la ordinaria exige ser tutor
   y tener al estudiante; la de prueba, ser administrador y usar una cuenta de prueba. `exigirElRolDe` lo
   comprueba al abrir, antes de consultar la base. Después lo hace `puedeSeguir`, porque `@Roles` admite los dos.

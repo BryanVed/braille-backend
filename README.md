@@ -194,8 +194,8 @@ administrador abre sesiones de prueba, solo con una cuenta de prueba.
 - **Una sola práctica abierta por estudiante.** Si la abierta es de la misma persona, se reemplaza sin preguntar.
 - **Una hora sin actividad termina la práctica,** también para quien la abrió. El fin es la última actividad y
   queda marcado como estimado.
-- **Si el tutor pierde al estudiante,** o quien la abrió pierde el rol que se lo permitió, solo puede cerrar la
-  práctica. Lo demás responde `404`.
+- **Si el tutor pierde al estudiante,** solo puede cerrar la práctica. Lo demás responde `404`. Es igual para
+  quien era tutor y administrador y pierde el rol con el que la abrió.
 - El cierre cuenta como actividad de la sesión de acceso: el reintento automático del sitio debe tener un límite.
 - **Sesión de prueba:** lleva `finalidad` en `PRUEBA`, sin grupo. Puede decir quién acompaña con
   `tutorAcompananteId`. Quien es tutor y administrador actúa según la finalidad.

@@ -149,8 +149,8 @@ export interface Practica {
 
 /**
  * Sesiones guiadas (RF-45, RF-39a): las ordinarias las abre un tutor y las de prueba, un administrador. Toda
- * operación que cambia una bloquea antes la cuenta del estudiante: así no ocurre a la vez que otra, ni que la
- * pérdida del estudiante (ADR-0022, sección 4).
+ * operación que cambia una bloquea antes la cuenta del estudiante y la de quien la abrió: así no ocurre a la vez
+ * que otra, ni que la pérdida del estudiante o del rol (ADR-0022, sección 4).
  */
 @Injectable()
 export class SesionesPracticaService {
@@ -406,7 +406,7 @@ export class SesionesPracticaService {
     }
   }
 
-  /** La práctica que abrió esta persona, si todavía puede seguir en ella, con la cuenta bloqueada. */
+  /** La práctica que abrió esta persona, si todavía puede seguir en ella. Bloquea las dos cuentas. */
   private async bloquearLaQueAtiende(
     tx: Prisma.TransactionClient,
     id: string,

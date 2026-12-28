@@ -182,7 +182,8 @@ export class SesionesPracticaController {
       'No se abrió. Con `motivo`, el sitio pregunta y repite la petición: `ELEGIR_GRUPO`, si el estudiante ' +
       'está en varios grupos del tutor y falta `grupoId`; `PRACTICA_ABIERTA`, si otra persona la tiene abierta ' +
       'y falta confirmar con `cerrarAbierta`. Sin `motivo`: es un registro previo, no está en el grupo elegido, ' +
-      'el identificador ya se usó, la prueba no es con una cuenta de prueba o esa persona no puede acompañar. Quien también es administrador recibe además la explicación si no es su ' +
+      'el identificador ya se usó, la prueba no es con una cuenta de prueba o esa persona no puede ' +
+      'acompañar. Quien también es administrador recibe además la explicación si no es su ' +
       'estudiante, si es una cuenta de prueba o si es su propia cuenta (Problem Details).',
     content: {
       'application/problem+json': {

@@ -94,7 +94,6 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
     const MAL = { ...DATOS, id: 'valor-raro' };
     vi.restoreAllMocks();
     const sinSesion = await app.inject({ method: 'POST', url: PRACTICAS, payload: MAL });
-    consultas.length = 0;
     entrarComo(['ESTUDIANTE']);
     const deEstudiante = await pedir('POST', PRACTICAS, MAL);
     // Tampoco podría abrir una ordinaria, pero antes va la forma.
