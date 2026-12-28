@@ -307,14 +307,16 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       expect(r.body).not.toContain('ajeno');
     });
 
-    it('casos 246 y 247: el grupo es ajeno, no existe o el estudiante no está en él', async () => {
+    it.each([
+      ['no está en ningún otro del tutor', false],
+      ['está en otro del tutor, que tampoco se elige por su cuenta', true],
+    ])('casos 246 y 247: grupo ajeno, inexistente o sin él, y %s', async (_caso, conOtro) => {
       const ajeno = await guardarGrupo('Grupo ajeno', otroTutor);
       const nuncaEstuvo = await guardarGrupo('Grupo B');
       await vincular();
       await meter(ajeno);
       await meter(grupo, estudiante, false);
-      // Está en otro grupo del tutor: tampoco se abre con ese por su cuenta.
-      await meter(await guardarGrupo('Grupo C'));
+      if (conOtro) await meter(await guardarGrupo('Grupo C'));
       const NO_ESTA =
         'El estudiante no está en ese grupo. Vuelva a la lista de estudiantes y abra la práctica otra vez.';
 
@@ -883,7 +885,7 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       expect(await guardada(id)).toEqual(antes);
     });
 
-    it('caso 280: si solo lo tenía en un grupo y lo quita, ya no puede seguir', async () => {
+    it('caso 280: si solo lo tenía en un grupo y lo quita, no puede seguir, pero sí cerrarla', async () => {
       const sinVinculo = await guardarPersona(['ESTUDIANTE']);
       await meter(grupo, sinVinculo);
       const id = await abierta({ estudianteId: sinVinculo });
@@ -895,6 +897,8 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       for (const operacion of [ver, avisar])
         expect(problema(await operacion(id))).toEqual([404, SIN_PRACTICA]);
       expect(await guardada(id)).toEqual(antes);
+      expect((await cerrar(id)).statusCode).toBe(204);
+      expect((await guardada(id)).fechaFin).not.toBeNull();
     });
 
     it('casos 281 y 282: sale del grupo y sigue; lo pierde, lo recupera y sigue', async () => {
@@ -1075,21 +1079,20 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
 
     it('casos 289 y 290: con dos actividades a la vez, la hora no retrocede', async () => {
       const id = await abierta();
-      let guardadaMientras: Date | undefined;
+      const despues = new Date(Date.now() + MINUTO);
 
-      // La segunda empieza antes, espera, y termina después de que se guardó una hora más reciente.
-      await enCarrera(db, avisarEn(id), avisarEn(id), async (tx) => {
-        await avisarEn(id)(tx);
-        guardadaMientras = (await tx.sesionPractica.findUniqueOrThrow({ where: { id } }))
-          .ultimaActividadEn;
-      });
-      const trasLaCarrera = (await guardada(id)).ultimaActividadEn;
-      expect(trasLaCarrera.getTime()).toBeGreaterThanOrEqual(guardadaMientras!.getTime());
+      // Mientras la segunda espera, queda guardada una hora posterior a la suya.
+      await enCarrera(db, avisarEn(id), avisarEn(id), (tx) =>
+        tx.sesionPractica.update({ where: { id }, data: { ultimaActividadEn: despues } }),
+      );
+      expect((await guardada(id)).ultimaActividadEn).toEqual(despues);
 
+      await envejecer(id, 30);
+      const antes = Date.now();
       const respuestas = await Promise.all([avisar(id), avisar(id), avisar(id)]);
       expect(respuestas.map((r) => r.statusCode)).toEqual([204, 204, 204]);
       const { ultimaActividadEn, fechaFin } = await guardada(id);
-      esReciente(ultimaActividadEn, trasLaCarrera.getTime());
+      esReciente(ultimaActividadEn, antes);
       expect(fechaFin).toBeNull();
     });
 
