@@ -313,6 +313,8 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       await vincular();
       await meter(ajeno);
       await meter(grupo, estudiante, false);
+      // Está en otro grupo del tutor: tampoco se abre con ese por su cuenta.
+      await meter(await guardarGrupo('Grupo C'));
       const NO_ESTA =
         'El estudiante no está en ese grupo. Vuelva a la lista de estudiantes y abra la práctica otra vez.';
 
@@ -773,20 +775,38 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       expect((await cerrar(primera)).statusCode).toBe(204);
       expect((await guardada(r.json().id)).fechaFin).toBeNull();
     });
+
+    it('caso 272: si la segunda no se puede abrir, la primera sigue cerrada', async () => {
+      const ajeno = await guardarPersona(['ESTUDIANTE']);
+      const primera = await abierta();
+      expect((await cerrar(primera)).statusCode).toBe(204);
+      const antes = await guardada(primera);
+      expect(antes.fechaFin).not.toBeNull();
+
+      expect((await abrir({ estudianteId: ajeno })).statusCode).toBe(404);
+
+      expect(await practicasDe()).toEqual([antes]);
+      expect(await practicasDe(ajeno)).toEqual([]);
+    });
   });
 
   describe('actividad y pérdida del acceso', () => {
     beforeEach(() => vincular());
 
+    /** Como si el tutor hubiera entrado y usado el sitio por última vez hace esos minutos. */
+    async function envejecerAcceso(minutos: number): Promise<void> {
+      const fecha = new Date(Date.now() - minutos * MINUTO);
+      await db.sesionAcceso.updateMany({
+        where: { usuarioId: tutor },
+        data: { creadaEn: fecha, ultimaActividadEn: fecha },
+      });
+    }
+    const accesoDelTutor = () => db.sesionAcceso.findFirstOrThrow({ where: { usuarioId: tutor } });
+
     it('caso 274: guarda la hora y extiende la sesión de acceso', async () => {
       const id = await abierta();
       await envejecer(id, 59);
-      const hace30 = new Date(Date.now() - 30 * MINUTO);
-      const deQuienAbrio = { where: { usuarioId: tutor } };
-      await db.sesionAcceso.updateMany({
-        ...deQuienAbrio,
-        data: { creadaEn: hace30, ultimaActividadEn: hace30 },
-      });
+      await envejecerAcceso(30);
       const antes = Date.now();
 
       const r = await avisar(id);
@@ -796,7 +816,32 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       const fila = await guardada(id);
       esReciente(fila.ultimaActividadEn, antes);
       expect(fila.fechaFin).toBeNull();
-      esReciente((await db.sesionAcceso.findFirstOrThrow(deQuienAbrio)).ultimaActividadEn, antes);
+      esReciente((await accesoDelTutor()).ultimaActividadEn, antes);
+    });
+
+    it('caso 274: cerrar la práctica también extiende la sesión de acceso', async () => {
+      const id = await abierta();
+      await envejecerAcceso(30);
+      const antes = Date.now();
+
+      expect((await cerrar(id)).statusCode).toBe(204);
+
+      esReciente((await accesoDelTutor()).ultimaActividadEn, antes);
+    });
+
+    it('caso 278: con actividad, no se corta aunque haya empezado el día anterior', async () => {
+      const id = await abierta();
+      await db.sesionPractica.update({
+        where: { id },
+        data: {
+          fechaInicio: new Date(Date.now() - 25 * 60 * MINUTO),
+          ultimaActividadEn: new Date(Date.now() - 5 * MINUTO),
+        },
+      });
+
+      expect((await ver(id)).json().terminada).toBe(false);
+      expect((await avisar(id)).statusCode).toBe(204);
+      expect((await guardada(id)).fechaFin).toBeNull();
     });
 
     it('casos 275 y 278: una práctica que terminó no se reabre', async () => {
@@ -838,6 +883,20 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       expect(await guardada(id)).toEqual(antes);
     });
 
+    it('caso 280: si solo lo tenía en un grupo y lo quita, ya no puede seguir', async () => {
+      const sinVinculo = await guardarPersona(['ESTUDIANTE']);
+      await meter(grupo, sinVinculo);
+      const id = await abierta({ estudianteId: sinVinculo });
+      const antes = await guardada(id);
+
+      const r = await pedir('DELETE', `/v1/grupos/${grupo}/estudiantes/${sinVinculo}`, deTutor);
+
+      expect(r.statusCode).toBe(204);
+      for (const operacion of [ver, avisar])
+        expect(problema(await operacion(id))).toEqual([404, SIN_PRACTICA]);
+      expect(await guardada(id)).toEqual(antes);
+    });
+
     it('casos 281 y 282: sale del grupo y sigue; lo pierde, lo recupera y sigue', async () => {
       await meter();
       const id = await abierta();
@@ -871,6 +930,23 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       const otraVez = await entrar(tutor);
       expect((await avisar(id, otraVez)).statusCode).toBe(204);
       expect((await ver(id, otraVez)).json().codigo).toBe(antes.codigoSesion);
+    });
+
+    it('caso 284: si vence por inactividad, la práctica también terminó y se abre otra', async () => {
+      const id = await abierta();
+      const ultima = await envejecer(id, 60);
+      await envejecerAcceso(60);
+      const antes = await guardada(id);
+
+      expect((await avisar(id)).statusCode).toBe(401);
+      expect(await guardada(id)).toEqual(antes);
+
+      const otraVez = await entrar(tutor);
+      expect((await ver(id, otraVez)).json().terminada).toBe(true);
+      expect(problema(await avisar(id, otraVez))).toEqual([409, TERMINADA]);
+      const nueva = await abierta({}, otraVez);
+      expect(await guardada(id)).toMatchObject({ fechaFin: ultima, finEstimado: true });
+      expect((await guardada(nueva)).fechaFin).toBeNull();
     });
   });
 
@@ -997,6 +1073,26 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       expect((await guardada(id)).ultimaActividadEn).toEqual(despues);
     });
 
+    it('casos 289 y 290: con dos actividades a la vez, la hora no retrocede', async () => {
+      const id = await abierta();
+      let guardadaMientras: Date | undefined;
+
+      // La segunda empieza antes, espera, y termina después de que se guardó una hora más reciente.
+      await enCarrera(db, avisarEn(id), avisarEn(id), async (tx) => {
+        await avisarEn(id)(tx);
+        guardadaMientras = (await tx.sesionPractica.findUniqueOrThrow({ where: { id } }))
+          .ultimaActividadEn;
+      });
+      const trasLaCarrera = (await guardada(id)).ultimaActividadEn;
+      expect(trasLaCarrera.getTime()).toBeGreaterThanOrEqual(guardadaMientras!.getTime());
+
+      const respuestas = await Promise.all([avisar(id), avisar(id), avisar(id)]);
+      expect(respuestas.map((r) => r.statusCode)).toEqual([204, 204, 204]);
+      const { ultimaActividadEn, fechaFin } = await guardada(id);
+      esReciente(ultimaActividadEn, trasLaCarrera.getTime());
+      expect(fechaFin).toBeNull();
+    });
+
     it('caso 290: por la API, todo a la vez y sin interbloqueos', async () => {
       const id = await abierta();
       const deAdministrador = await entrar(administrador);
@@ -1005,6 +1101,7 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
         abrir({}, deOtroTutor),
         abrir({ cerrarAbierta: true }, deOtroTutor),
         abrir(),
+        avisar(id),
         avisar(id),
         cerrar(id),
         ver(id),
