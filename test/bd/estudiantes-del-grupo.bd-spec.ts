@@ -142,6 +142,85 @@ describe('Estudiantes de un grupo con PostgreSQL (RF-31, RF-29, RN-02, RN-21)', 
     await membresias(id),
   ];
 
+  /** Una sesión abierta con código, una práctica con un intento y el progreso en un módulo. */
+  async function guardarHistorial(usuarioId: string): Promise<void> {
+    const fecha = new Date();
+    const { moduloId, simboloId, simbolo } = await db.moduloSimbolo.findFirstOrThrow({
+      where: { simbolo: { caracter: 'd' } },
+      include: { simbolo: true },
+    });
+    await db.sesionAcceso.create({
+      data: {
+        tokenHash: randomUUID(),
+        usuarioId,
+        medio: 'CODIGO',
+        creadaEn: fecha,
+        ultimaActividadEn: fecha,
+        venceEn: new Date(fecha.getTime() + 3_600_000),
+      },
+    });
+    const { id: sesionId } = await db.sesionPractica.create({
+      data: {
+        codigoSesion: randomUUID().slice(0, 12),
+        estudianteId: usuarioId,
+        tipo: 'GUIADA',
+        abiertaPorId: tutor,
+        metodologiaId,
+        grupoId: grupo,
+        modoNarracionSesion: 'VOZ_SITIO',
+        fechaInicio: fecha,
+        fechaFin: fecha,
+      },
+    });
+    await db.intento.create({
+      data: {
+        id: randomUUID(),
+        estudianteId: usuarioId,
+        sesionId,
+        moduloId,
+        tipoActividad: 'ESCRITURA_SIGNO',
+        simboloEsperadoId: simboloId,
+        mascaraEsperada: simbolo.mascara,
+        mascaraRespuesta: simbolo.mascara,
+        resultado: 'ACIERTO',
+        origenEntrada: 'BOTONES',
+        orientacionEfectiva: 'PIZARRA',
+        modoEscritura: 'FORMACION',
+        tiempoCierreS: 3,
+        tiempoDesdeInicioMs: 0,
+        duracionRespuestaMs: 0,
+        realizadoEn: fecha,
+      },
+    });
+    await db.progresoModulo.create({
+      data: { usuarioId, moduloId, fase: 'LECTURA', estado: 'EN_CURSO', fechaInicio: fecha },
+    });
+    await db.progresoSignoModulo.create({
+      data: { usuarioId, moduloId, simboloId, actualizadoEn: fecha },
+    });
+  }
+  const historialDe = (id: string) =>
+    db.usuario.findUniqueOrThrow({
+      where: { id },
+      select: {
+        codigoAccesoHash: true,
+        sesionesAcceso: true,
+        sesiones: true,
+        intentos: true,
+        progresoModulos: true,
+        progresoSignos: true,
+      },
+    });
+
+  /** Los servicios de los grupos sobre otra base. */
+  const gruposCon = (base: PrismaService) =>
+    new GruposDeTutorService(
+      base,
+      new ContenidosService(base),
+      identidad,
+      new GruposService(base, identidad),
+    );
+
   async function abrirSesion(usuarioId: string): Promise<string> {
     const sesiones = app.get(SesionesService, { strict: false });
     const token = (await sesiones.abrir(db, { usuarioId, medio: 'CONTRASENA' }))!;
@@ -432,6 +511,32 @@ describe('Estudiantes de un grupo con PostgreSQL (RF-31, RF-29, RN-02, RN-21)', 
       expect((await agregar()).statusCode).toBe(500);
       expect(await membresias()).toEqual([]);
     });
+
+    it.each([
+      ['es nuevo', false],
+      ['había salido', true],
+    ])('caso 216: si falla después de guardarlo y %s, nada cambia', async (_caso, habiaSalido) => {
+      await vincular();
+      if (habiaSalido) await meter(grupo, estudiante, false);
+      const antes = await foto(estudiante);
+      const conFalla = new Proxy(db, {
+        get: (real, nombre) =>
+          nombre === '$transaction'
+            ? (trabajo: (tx: Tx) => Promise<unknown>, opciones: object) =>
+                real.$transaction(async (tx) => {
+                  await trabajo(tx);
+                  const where = { usuarioId: estudiante, grupoId: grupo, activo: true };
+                  expect(await tx.miembroGrupo.count({ where })).toBe(1);
+                  throw new Error('caída');
+                }, opciones)
+            : Reflect.get(real, nombre),
+      });
+
+      const agregado = gruposCon(conFalla).agregar(grupo, estudiante, sesionDe(tutor, 'TUTOR'));
+
+      await expect(agregado).rejects.toThrow('caída');
+      expect(await foto(estudiante)).toEqual(antes);
+    });
   });
 
   describe('quitar a un estudiante', () => {
@@ -455,6 +560,20 @@ describe('Estudiantes de un grupo con PostgreSQL (RF-31, RF-29, RN-02, RN-21)', 
         ),
       );
       expect(await gruposDe()).toEqual([b]);
+    });
+
+    it('caso 217: conserva el código, las sesiones, los intentos y el progreso', async () => {
+      const id = await guardarPersona(['ESTUDIANTE'], { codigoAccesoHash: randomUUID() });
+      await vincular(id);
+      await meter(grupo, id);
+      await guardarHistorial(id);
+      const antes = await historialDe(id);
+      for (const dato of Object.values(antes)) expect(dato).not.toHaveLength(0);
+
+      expect((await quitar(id)).statusCode).toBe(204);
+
+      expect(await gruposDe(id)).toEqual([]);
+      expect(await historialDe(id)).toEqual(antes);
     });
 
     it('caso 218: si era su grupo principal, deja de serlo', async () => {
@@ -700,11 +819,14 @@ describe('Estudiantes de un grupo con PostgreSQL (RF-31, RF-29, RN-02, RN-21)', 
     it('casos 171 y 227: el tutor termina el vínculo y lo sigue viendo por el grupo', async () => {
       await vincular();
       await meter();
+      await ponerPrincipal(grupo);
+      const preferencia = await preferenciaDe();
 
       for (let vez = 1; vez <= 2; vez++) {
         expect((await terminar(deTutor)).statusCode).toBe(204);
         expect(await tutoresDe()).toEqual([]);
         expect(await gruposDe()).toEqual([grupo]);
+        expect(await preferenciaDe()).toEqual(preferencia);
       }
       expect(await lista()).toMatchObject([{ id: estudiante, tieneVinculo: false }]);
       expect((await pedirCodigo()).statusCode).toBe(200);
@@ -812,11 +934,7 @@ describe('Estudiantes de un grupo con PostgreSQL (RF-31, RF-29, RN-02, RN-21)', 
 
   describe('carreras', () => {
     const estudiantesEn = (tx: Tx) => new GruposService(baseEn(tx), identidad);
-    const gruposEn = (tx: Tx) => {
-      const base = baseEn(tx);
-      const contenidos = new ContenidosService(base);
-      return new GruposDeTutorService(base, contenidos, identidad, estudiantesEn(tx));
-    };
+    const gruposEn = (tx: Tx) => gruposCon(baseEn(tx));
     const agregarEn =
       (grupoId = grupo, tutorId = tutor) =>
       (tx: Tx) =>

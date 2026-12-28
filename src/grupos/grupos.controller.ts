@@ -131,8 +131,8 @@ export class GruposController {
   @ApiOperation({
     summary: 'Agrega a un estudiante del tutor a uno de sus grupos',
     description:
-      'Sirve cualquier estudiante de su lista con la cuenta activa. Puede estar en varios grupos. Si ya está ' +
-      'en este, no cambia nada. Si había salido, vuelve a entrar.',
+      'Debe ser un estudiante del tutor, por su vínculo o por otro grupo suyo, y tener la cuenta activa. Puede ' +
+      'estar en varios grupos. Si ya está en este, no cambia nada. Si había salido, vuelve a entrar.',
   })
   @ApiNoContentResponse({ description: 'El estudiante está en el grupo.' })
   @ApiBadRequestResponse({
