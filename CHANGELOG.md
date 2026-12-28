@@ -7,6 +7,12 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- Módulo `progreso`, con la sesión guiada ordinaria (RF-45, RF-39a, RN-41, ADR-0022). `POST /v1/sesiones-practica`: un tutor abre la práctica de un estudiante propio, sin sus credenciales. La sesión queda a nombre del estudiante, con un código al azar como `4827-1536`, el grupo y la metodología que rigen (RN-23) y las preferencias de su perfil. Repetir la petición con el mismo `id` no abre otra.
+- `GET /v1/sesiones-practica/{id}`: la misma sesión después de recargar la página, y si ya terminó. `POST /v1/sesiones-practica/{id}/cierre` la cierra, también si el estudiante ya no es del tutor. Solo las usa quien la abrió.
+- `POST /v1/sesiones-practica/{id}/actividad`: el sitio informa cada 5 minutos que hubo uso. Tras una hora sin actividad, la práctica termina para todos, en la última (RN-47).
+- Una sola práctica abierta por estudiante (RN-47): la de la misma persona se reemplaza sin preguntar; la que otra persona tiene activa pide confirmar con `cerrarAbierta`. Si el tutor pierde al estudiante, la siguiente operación responde `404` (RN-02).
+- Campo `motivo` en los errores `409` que el sitio trata distinto: `ELEGIR_GRUPO` y `PRACTICA_ABIERTA`.
+- Migración `actividad_de_la_sesion`: `SesionPractica` guarda la última actividad y si la hora de fin es estimada. En las sesiones que ya existan, la última actividad queda igual al inicio.
 - `GET /v1/grupos/{id}`, `POST /v1/grupos/{id}/estudiantes` y `DELETE /v1/grupos/{id}/estudiantes/{estudianteId}`: un tutor ve un grupo suyo, y agrega o quita a sus estudiantes (RF-31, RN-21). Quitar vale solo para ese grupo, no borra nada y, si era el grupo principal del estudiante, lo deja sin ninguno. Un registro previo no entra en un grupo hasta que se active la cuenta (RN-05).
 - `POST /v1/grupos`, `GET /v1/grupos` y `PATCH /v1/grupos/{id}`: un tutor crea sus grupos, los ve y les cambia el nombre (RF-31, RN-21, RN-22). Un grupo nuevo queda vacío y con la metodología predeterminada. Con un grupo ajeno o inexistente responde el mismo `404`. Un administrador que no es tutor recibe `403`.
 - Migración `nombre_de_grupo_unico`: un tutor no tiene dos grupos con el mismo nombre, y la API responde `409`. No distingue las mayúsculas, los espacios de más ni la forma Unicode de una tilde; las tildes sí distinguen. **Exige PostgreSQL 17** o posterior, por la intercalación `pg_c_utf8`.

@@ -29,8 +29,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   tutor y del administrador, recuperación y creación directa de tutores). Los contenidos salen de
   RF-08 (series) y de la tabla del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29,
   la carga inicial de RF-08, RF-56, sin servicio de correo real, RF-27, de RF-51, el registro de
-  la autorización del titular y del acudiente y RF-31, sin la sesión guiada ni el panel. Todo sin
-  pantallas.
+  la autorización del titular y del acudiente, RF-31, sin el panel, y de RF-45 y RF-39a, la sesión
+  guiada ordinaria. Todo sin pantallas.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
@@ -39,7 +39,8 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de
   errores, OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de
   datos, el módulo `contenidos` (solo la metodología predeterminada), el módulo `grupos` (estudiantes
-  adultos y menores, sus tutores, su código y los grupos de cada tutor) y el módulo
+  adultos y menores, sus tutores, su código y los grupos de cada tutor), el módulo `progreso` (la sesión
+  guiada ordinaria, sin intentos) y el módulo
   `identidad`: entrada con correo y contraseña, sesiones de acceso, control por rol, límites de
   intentos, recuperación de la contraseña, creación de tutores y administradores, y el comando del
   primer administrador. Falta el servicio de correo.
@@ -67,7 +68,7 @@ src/
 ├── version.ts              VERSION_API (subirla junto con package.json)
 ├── config/                 configuracion.ts (Zod), módulo global y su prueba (configuracion.spec.ts)
 ├── comun/                  FiltroProblemDetails, ValidacionPipe, AdaptadorFastify, roles, acceso.ts, limite.ts, fecha.ts,
-│                           nombre.ts y dato-repetido.ts
+│                           nombre.ts, dato-repetido.ts y conflicto.ts
 ├── identidad/              Sesiones de acceso, su cookie, ControlDeAcceso y /v1/sesion-acceso (ADR-0021);
 │                           entrada.service.ts, limites.service.ts, credenciales.ts y crear-administrador.ts;
 │                           recuperacion.service.ts, enlaces.service.ts, correo.service.ts y token.ts;
@@ -78,6 +79,7 @@ src/
 ├── contenidos/             contenidos.service.ts (servicio público): metodología predeterminada
 ├── grupos/                 grupos.service.ts y /v1/estudiantes: vínculos entre tutores y estudiantes;
 │                           grupos-de-tutor.service.ts y /v1/grupos
+├── progreso/               sesiones-practica.service.ts, codigos-de-sesion.ts y /v1/sesiones-practica
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
@@ -129,7 +131,7 @@ defecto en las demás), `PORT` (por defecto 3000) y `NODE_ENV`. Se validan en
 
 - **Monolito modular (ADR-0022):** un módulo NestJS por dominio, en un solo sentido:
   `identidad ← contenidos ← grupos ← progreso ← reportes`. Cada uno usa solo los que están a su
-  izquierda. Hoy existen `identidad`, `contenidos` y `grupos`.
+  izquierda. Hoy existen `identidad`, `contenidos`, `grupos` y `progreso`.
 - De otro módulo se importan únicamente `<modulo>.module.ts` y `<modulo>.service.ts`, su servicio
   público. No se usan sus tablas ni `forwardRef`. `src/arquitectura.spec.ts` lo comprueba: una tabla
   o una carpeta nueva exige declarar allí su lugar.
@@ -188,6 +190,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - `errores` es una lista de `{ campo, mensaje }`. `campo` es `cuerpo`, `consulta` o `ruta` cuando el
   problema es de la entrada completa.
 - `instance` y `detail` no incluyen la consulta de la dirección.
+- Un `409` que el sitio trata distinto lleva `motivo`, con `ConflictoConMotivo` (`src/comun/conflicto.ts`).
+  Sus valores son parte del contrato: el sitio no compara textos.
 - Los mensajes dicen qué pasó y qué hacer. No piden recargar la página: se perdería la práctica en
   curso, que vive en la memoria del navegador.
 - El mensaje de un error 500 no va al cliente ni al registro, porque puede traer datos personales. El
@@ -218,9 +222,9 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 ## Pruebas
 
 - Unitarias junto al código (`*.spec.ts`): la configuración, el catálogo de la carga inicial, el
-  orden entre módulos, los contadores, la fecha y, en `identidad`, los textos de la autorización,
-  los límites, las credenciales, los códigos, los seudónimos, el correo, la terminal y el comando
-  del administrador.
+  orden entre módulos, los contadores, la fecha, el código de la sesión de práctica y, en
+  `identidad`, los textos de la autorización, los límites, las credenciales, los códigos, los
+  seudónimos, el correo, la terminal y el comando del administrador.
 - E2E en `test/`: la app completa con `app.inject` de Fastify y `PrismaService` reemplazado por un
   doble (no se usa Supertest ni una base real).
 - Base de datos en `test/bd/`: una prueba por regla, aceptada o rechazada. Corren solo contra un
@@ -228,7 +232,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   guardan filas las de concurrencia, cuyo orden fijan los bloqueos y no una espera fija
   (`sesiones.bd-spec.ts`).
 - La API completa con base real (`acceso`, `entrada`, `recuperacion`, `usuarios`, `estudiantes`,
-  `tutores-y-codigo`, `estudiantes-menores`, `grupos` y `estudiantes-del-grupo.bd-spec.ts`) usa
+  `tutores-y-codigo`, `estudiantes-menores`, `grupos`, `estudiantes-del-grupo` y
+  `sesion-guiada.bd-spec.ts`) usa
   `braille_pruebas_api`, con el catálogo cargado. Guarda filas: cada prueba crea sus personas.
   `pnpm test:bd` crea las tres bases si faltan y no borra nada.
 - El comando del primer administrador (`primer-administrador.bd-spec.ts`) usa
@@ -295,7 +300,7 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   estudiante no existe o es ajeno. Si necesita otra cuenta, se bloquea en esa misma llamada, no
   después. El `403` va antes de consultar la base.
 - **Estudiante propio** (`GruposService.esPropio`, RN-02): vínculo activo o membresía activa en un grupo
-  del tutor. La lista (`propios`) sigue la misma regla. La sesión guiada y el panel deben usarla. Quien
+  del tutor. La lista (`propios`) sigue la misma regla. La sesión guiada la usa y el panel debe usarla. Quien
   la consulte para cambiar algo bloquea antes la cuenta del estudiante.
 - **Retirar a un tutor** (`terminarVinculo`): si lo hace un administrador, el estudiante sale también de
   todos los grupos de ese tutor, en la misma transacción. En dos pasos, el tutor podría agregarlo a otro
@@ -313,9 +318,15 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   filas de `Grupo` si algún día hace falta, y al final miembros, vínculos y preferencias. Se sale de un
   grupo solo con `sacarDeGrupos`, que limpia también el grupo principal. Quitar no usa `esPropio`: repetirlo
   responde `204` aunque el estudiante ya sea ajeno o esté suprimido.
+- **Sesión guiada** (`progreso/sesiones-practica.service.ts`): todo cambio bloquea antes la cuenta del
+  estudiante y comprueba `esPropio` otra vez, porque el tutor pudo perderlo con la práctica abierta. Cerrar es
+  la excepción: siempre puede quien la abrió. `finDe` decide si terminó: tras una hora sin actividad, ya
+  terminó aunque `fecha_fin` esté vacía. No mirar solo esa columna. La anterior se cierra antes de guardar la
+  nueva, por `uq_sesion_abierta`. `cerrarLaAbierta` supone que toda sesión abierta es de un tutor: revisarla
+  al agregar las de prueba (RF-39a) y las autónomas (RF-30).
 - **Listas de estudiantes y `GET /v1/grupos/{id}`**: todas sus consultas van en una transacción
   `RepeatableRead`, y lo que se pida a `identidad` recibe ese mismo cliente. Si no, quien acaba de
-  perder a un estudiante podría recibir el nombre de un menor recién activado.
+  perder a un estudiante podría recibir el nombre de un menor recién activado. `GET` de una práctica, igual.
 - **Seudónimo del menor** (`identidad/seudonimo.ts`): sale al azar. El orden de los bloqueos es
   primero las cuentas, con `IdentidadService.bloquear`, y después
   `pg_advisory_xact_lock(BLOQUEO_DE_SEUDONIMOS)`, una sola clave para todos. Una palabra nueva no

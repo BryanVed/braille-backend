@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import type { SesionVigente } from '../comun/acceso.js';
+import { ConflictoConMotivo } from '../comun/conflicto.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   IdentidadService,
@@ -18,12 +19,15 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 export const ESTUDIANTE_NO_ENCONTRADO =
   'No encontramos a ese estudiante. Vuelva a la lista y elíjalo otra vez.';
+export const GRUPO_NO_ENCONTRADO =
+  'No encontramos ese grupo. Vuelva a la lista de grupos y elíjalo otra vez.';
 const NO_PUEDE_SER_TUTOR =
   'Esa persona no puede ser tutora de este estudiante. Elija a otra de la lista.';
 
 /** En minúsculas, como lo devuelve la base: así se puede comparar. */
 export const campoId = z.uuid().toLowerCase();
 export const campoEstudianteId = z.uuid({ error: ESTUDIANTE_NO_ENCONTRADO }).toLowerCase();
+export const campoGrupoId = z.uuid({ error: GRUPO_NO_ENCONTRADO }).toLowerCase();
 const campoTutorElegido = z.uuid({ error: NO_PUEDE_SER_TUTOR }).toLowerCase();
 
 const campoTutorInicial = campoTutorElegido
@@ -315,6 +319,51 @@ export class GruposService {
     if (await tx.vinculoTutorEstudiante.count({ where: vinculo })) return true;
     const miembro = { usuarioId: estudianteId, activo: true, grupo: { tutorId } };
     return (await tx.miembroGrupo.count({ where: miembro })) > 0;
+  }
+
+  /**
+   * El grupo con el que practica el estudiante cuando lo abre este tutor (RN-23): el elegido o, sin elegir, el
+   * único suyo en el que está. Los de otros tutores no cuentan. La cuenta del estudiante ya debe estar
+   * bloqueada.
+   */
+  async grupoQueRige(
+    tx: Prisma.TransactionClient,
+    estudianteId: string,
+    tutorId: string,
+    elegidoId?: string,
+  ): Promise<{ id: string; metodologiaId: string } | undefined> {
+    if (elegidoId && !(await tx.grupo.count({ where: { id: elegidoId, tutorId } }))) {
+      throw new NotFoundException(GRUPO_NO_ENCONTRADO);
+    }
+    const [grupo, otro] = await tx.grupo.findMany({
+      where: {
+        id: elegidoId,
+        tutorId,
+        miembros: { some: { usuarioId: estudianteId, activo: true } },
+      },
+      select: { id: true, metodologiaId: true },
+      take: 2,
+    });
+    if (elegidoId && !grupo) {
+      throw new ConflictException(
+        'El estudiante no está en ese grupo. Vuelva a la lista de estudiantes y abra la práctica otra vez.',
+      );
+    }
+    if (otro) {
+      throw new ConflictoConMotivo(
+        'ELEGIR_GRUPO',
+        'El estudiante está en varios de sus grupos. Elija con cuál va a practicar.',
+      );
+    }
+    return grupo;
+  }
+
+  async nombreDeGrupo(tx: Prisma.TransactionClient, id: string): Promise<string> {
+    const { nombre } = await tx.grupo.findUniqueOrThrow({
+      where: { id },
+      select: { nombre: true },
+    });
+    return nombre;
   }
 
   /** La cuenta del tutor ya debe estar bloqueada. */

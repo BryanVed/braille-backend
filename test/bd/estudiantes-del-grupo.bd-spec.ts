@@ -169,6 +169,7 @@ describe('Estudiantes de un grupo con PostgreSQL (RF-31, RF-29, RN-02, RN-21)', 
         grupoId: grupo,
         modoNarracionSesion: 'VOZ_SITIO',
         fechaInicio: fecha,
+        ultimaActividadEn: fecha,
         fechaFin: fecha,
       },
     });

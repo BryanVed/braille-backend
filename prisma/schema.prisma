@@ -470,7 +470,11 @@ model SesionPractica {
   tiempoCierreS          Int?                               @map("tiempo_cierre_s") @db.SmallInt
   desconexiones          Int                                @default(0) @db.SmallInt
   fechaInicio            DateTime                           @map("fecha_inicio") @db.Timestamptz(6)
+  /// Cuándo hubo uso por última vez. Tras una hora sin uso, la práctica terminó ahí (RN-47).
+  ultimaActividadEn      DateTime                           @map("ultima_actividad_en") @db.Timestamptz(6)
   fechaFin               DateTime?                          @map("fecha_fin") @db.Timestamptz(6)
+  /// El fin lo puso el sistema: nadie cerró la práctica a tiempo.
+  finEstimado            Boolean                            @default(false) @map("fin_estimado")
   estudiante             Usuario                            @relation("SesionPractica_estudiante_id", fields: [estudianteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   abiertaPor             Usuario                            @relation("SesionPractica_abierta_por", fields: [abiertaPorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   tutorAcompanante       Usuario?                           @relation("SesionPractica_tutor_acompanante_id", fields: [tutorAcompananteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
