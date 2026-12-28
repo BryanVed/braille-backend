@@ -1050,6 +1050,24 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       });
     });
 
+    it('caso 262: quien acompaña no puede usar la práctica', async () => {
+      const id = await abierta(dePrueba({ tutorAcompananteId: tutor }), deAdministrador);
+      const antes = await guardada(id);
+
+      for (const operacion of [...SIN_CERRAR, cerrar])
+        expect(problema(await operacion(id, deTutor))).toEqual([404, SIN_PRACTICA]);
+      expect(await guardada(id)).toEqual(antes);
+    });
+
+    it('caso 283: si suprimen la cuenta de prueba, solo se puede cerrar', async () => {
+      const id = await abierta(dePrueba(), deAdministrador);
+      await suprimir(prueba);
+
+      for (const operacion of SIN_CERRAR)
+        expect(problema(await operacion(id, deAdministrador))).toEqual([404, SIN_PRACTICA]);
+      expect((await cerrar(id, deAdministrador)).statusCode).toBe(204);
+    });
+
     it('caso 296: quien acompaña debe ser otro, tutor y con la cuenta activa', async () => {
       const id = await abierta(dePrueba(), deAdministrador);
       const antes = await guardada(id);
@@ -1458,6 +1476,30 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       expect(fechaFin).toBeNull();
     });
 
+    it('caso 316: si pierde el rol a la vez que ajusta, no cambia nada', async () => {
+      const persona = await guardarPersona(['TUTOR', 'ADMINISTRADOR']);
+      const prueba = await cuentaDePrueba();
+      const id = await abierta(
+        { finalidad: 'PRUEBA', estudianteId: prueba },
+        await entrar(persona),
+      );
+      const perfil = await preferencias(prueba);
+      const quitarRolEn = async (tx: Tx) => {
+        await identidad.bloquear(tx, [persona]);
+        await tx.usuarioRol.deleteMany({
+          where: { usuarioId: persona, rol: { nombre: 'administrador' } },
+        });
+      };
+
+      const ajuste = enCarrera(db, quitarRolEn, (tx) =>
+        practicasEn(tx).ajustar(id, persona, { tiempoCierreS: 9 }),
+      );
+
+      await expect(ajuste).rejects.toMatchObject({ status: 404 });
+      expect((await guardada(id)).tiempoCierreS).toBeNull();
+      expect(await preferencias(prueba)).toEqual(perfil);
+    });
+
     it('caso 303: con dos totales a la vez, queda el mayor', async () => {
       const id = await abierta();
 
@@ -1501,17 +1543,18 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
     it('casos 290 y 312: por la API, ajustes y desconexiones a la vez que el cierre', async () => {
       const id = await abierta();
 
-      const respuestas = await Promise.all([
-        ajustar(id, deTutor, { tiempoCierreS: 4 }),
-        desconectar(id, deTutor, 2),
-        ajustar(id, deTutor, { tiempoCierreS: 8 }),
-        avisar(id),
-        cerrar(id),
-        desconectar(id, deTutor, 1),
-        ajustar(id, deTutor, { tiempoCierreS: 12 }),
+      const [siempre, siSigueAbierta] = await Promise.all([
+        Promise.all([desconectar(id, deTutor, 2), cerrar(id), desconectar(id, deTutor, 1)]),
+        Promise.all([
+          ajustar(id, deTutor, { tiempoCierreS: 4 }),
+          ajustar(id, deTutor, { tiempoCierreS: 8 }),
+          avisar(id),
+          ajustar(id, deTutor, { tiempoCierreS: 12 }),
+        ]),
       ]);
 
-      for (const r of respuestas) expect([204, 409]).toContain(r.statusCode);
+      expect(siempre.map((r) => r.statusCode)).toEqual([204, 204, 204]);
+      for (const r of siSigueAbierta) expect([204, 409]).toContain(r.statusCode);
       const { tiempoCierreS, desconexiones, fechaFin } = await guardada(id);
       expect(fechaFin).not.toBeNull();
       expect(desconexiones).toBe(2);

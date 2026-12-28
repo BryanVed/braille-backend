@@ -90,6 +90,25 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
     },
   );
 
+  it('casos 298 y 299: primero la sesión, después el rol y después la forma de los datos', async () => {
+    const MAL = { ...DATOS, id: 'valor-raro' };
+    vi.restoreAllMocks();
+    const sinSesion = await app.inject({ method: 'POST', url: PRACTICAS, payload: MAL });
+    consultas.length = 0;
+    entrarComo(['ESTUDIANTE']);
+    const deEstudiante = await pedir('POST', PRACTICAS, MAL);
+    // Tampoco podría abrir una ordinaria, pero antes va la forma.
+    entrarComo(['ADMINISTRADOR']);
+    const deAdministrador = await pedir('POST', PRACTICAS, {
+      ...DATOS,
+      tutorAcompananteId: randomUUID(),
+    });
+
+    const respuestas = [sinSesion, deEstudiante, deAdministrador];
+    expect(respuestas.map((r) => r.statusCode)).toEqual([401, 403, 400]);
+    expect(consultas).toEqual([]);
+  });
+
   it.each<[string, NombreRol, object, string]>([
     ['caso 252: un administrador abre una ordinaria', 'ADMINISTRADOR', DATOS, SOLO_EL_TUTOR],
     [
@@ -339,6 +358,7 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
     });
     expect(schemas.AjustesDeLaPractica).toMatchObject({
       properties: { tiempoCierreS: { type: 'integer', minimum: 1, maximum: 30 } },
+      minProperties: 1,
       additionalProperties: false,
     });
     const conflicto = abrir.responses['409'].content['application/problem+json'].schema;

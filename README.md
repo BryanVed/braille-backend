@@ -179,14 +179,14 @@ Un tutor crea sus grupos y agrega a sus estudiantes (RF-31).
 Un tutor abre la práctica de un estudiante suyo, sin las credenciales del estudiante (RF-45, RF-39a). Un
 administrador abre sesiones de prueba, solo con una cuenta de prueba.
 
-| Operación                                       | Qué recibe                                                                   | Qué hace                                |
-| ----------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------- |
-| `POST /v1/sesiones-practica`                    | `id`, `estudianteId` y `modoNarracion`. A veces, `grupoId` y `cerrarAbierta` | Abre la práctica y da su código         |
-| `GET /v1/sesiones-practica/{id}`                | —                                                                            | La muestra, para seguir tras recargar   |
-| `POST /v1/sesiones-practica/{id}/actividad`     | —                                                                            | Informa que hubo uso, cada 5 minutos    |
-| `POST /v1/sesiones-practica/{id}/cierre`        | —                                                                            | La cierra. Repetirlo no cambia nada     |
-| `POST /v1/sesiones-practica/{id}/desconexiones` | `total`                                                                      | Anota las desconexiones del dispositivo |
-| `PATCH /v1/sesiones-practica/{id}`              | `tiempoCierreS`, `modoNarracion` o los dos                                   | Ajusta la práctica abierta              |
+| Operación                                       | Qué recibe                                                                                                      | Qué hace                                |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `POST /v1/sesiones-practica`                    | `id`, `estudianteId` y `modoNarracion`. A veces, `finalidad`, `grupoId`, `tutorAcompananteId` y `cerrarAbierta` | Abre la práctica y da su código         |
+| `GET /v1/sesiones-practica/{id}`                | —                                                                                                               | La muestra, para seguir tras recargar   |
+| `POST /v1/sesiones-practica/{id}/actividad`     | —                                                                                                               | Informa que hubo uso, cada 5 minutos    |
+| `POST /v1/sesiones-practica/{id}/cierre`        | —                                                                                                               | La cierra. Repetirlo no cambia nada     |
+| `POST /v1/sesiones-practica/{id}/desconexiones` | `total`                                                                                                         | Anota las desconexiones del dispositivo |
+| `PATCH /v1/sesiones-practica/{id}`              | `tiempoCierreS`, `modoNarracion` o los dos                                                                      | Ajusta la práctica abierta              |
 
 - **El `id` lo genera el sitio.** Repetir la petición por una falla de red responde `200` con la misma sesión.
 - **Dos `409` se resuelven con otra respuesta** y llevan `motivo`. Con `ELEGIR_GRUPO`, se envía `grupoId`. Con
@@ -194,7 +194,8 @@ administrador abre sesiones de prueba, solo con una cuenta de prueba.
 - **Una sola práctica abierta por estudiante.** Si la abierta es de la misma persona, se reemplaza sin preguntar.
 - **Una hora sin actividad termina la práctica,** también para quien la abrió. El fin es la última actividad y
   queda marcado como estimado.
-- **Si el tutor pierde al estudiante,** solo puede cerrar la práctica. Lo demás responde `404`.
+- **Si el tutor pierde al estudiante,** o quien la abrió pierde el rol que se lo permitió, solo puede cerrar la
+  práctica. Lo demás responde `404`.
 - El cierre cuenta como actividad de la sesión de acceso: el reintento automático del sitio debe tener un límite.
 - **Sesión de prueba:** lleva `finalidad` en `PRUEBA`, sin grupo. Puede decir quién acompaña con
   `tutorAcompananteId`. Quien es tutor y administrador actúa según la finalidad.

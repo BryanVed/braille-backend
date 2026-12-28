@@ -125,7 +125,7 @@ export const esquemaAjustes = z
   .refine((ajustes) => Object.keys(ajustes).length > 0, {
     error: 'Faltan los datos o no tienen el formato esperado. Revíselos e intente de nuevo.',
   })
-  .meta({ id: 'AjustesDeLaPractica' });
+  .meta({ id: 'AjustesDeLaPractica', minProperties: 1 });
 export type AjustesDeLaPractica = z.infer<typeof esquemaAjustes>;
 
 interface ConNombre {
@@ -327,7 +327,8 @@ export class SesionesPracticaService {
 
   /**
    * Cierra la práctica abierta del estudiante, si la hay, para abrir otra (RN-47). Si es de otra persona que
-   * todavía puede seguir en ella, exige confirmarlo.
+   * todavía puede seguir en ella, exige confirmarlo. La cuenta de esa persona no está bloqueada: si pierde el rol a
+   * la vez, a lo sumo se pide confirmar de más.
    */
   private async cerrarLaAbierta(
     tx: Prisma.TransactionClient,
@@ -416,7 +417,7 @@ export class SesionesPracticaService {
     return practica;
   }
 
-  /** La práctica que abrió esta persona, con la cuenta del estudiante bloqueada. */
+  /** La práctica que abrió esta persona, con su cuenta y la del estudiante bloqueadas. */
   private async bloquearPractica(
     tx: Prisma.TransactionClient,
     id: string,
@@ -427,7 +428,8 @@ export class SesionesPracticaService {
       select: { estudianteId: true },
     });
     if (!suya) throw new NotFoundException(NO_DISPONIBLE);
-    await this.identidad.bloquear(tx, [suya.estudianteId]);
+    // También la de quien la abrió: así no pierde el rol mientras tanto.
+    await this.identidad.bloquear(tx, [suya.estudianteId, personaId]);
     // Otra vez: pudo cambiar mientras se esperaba el bloqueo.
     return tx.sesionPractica.findUniqueOrThrow({ where: { id } });
   }
