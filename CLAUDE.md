@@ -30,7 +30,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   RF-08 (series) y de la tabla del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29,
   la carga inicial de RF-08, RF-56, sin servicio de correo real, RF-27, de RF-51, el registro de
   la autorización del titular y del acudiente, RF-31, sin el panel, y de RF-45 y RF-39a, la sesión
-  guiada ordinaria. Todo sin pantallas.
+  guiada ordinaria y la de prueba. Todo sin pantallas.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
@@ -40,7 +40,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   errores, OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de
   datos, el módulo `contenidos` (solo la metodología predeterminada), el módulo `grupos` (estudiantes
   adultos y menores, sus tutores, su código y los grupos de cada tutor), el módulo `progreso` (la sesión
-  guiada ordinaria, sin intentos) y el módulo
+  guiada ordinaria y la de prueba, sin intentos) y el módulo
   `identidad`: entrada con correo y contraseña, sesiones de acceso, control por rol, límites de
   intentos, recuperación de la contraseña, creación de tutores y administradores, y el comando del
   primer administrador. Falta el servicio de correo.
@@ -319,11 +319,18 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   grupo solo con `sacarDeGrupos`, que limpia también el grupo principal. Quitar no usa `esPropio`: repetirlo
   responde `204` aunque el estudiante ya sea ajeno o esté suprimido.
 - **Sesión guiada** (`progreso/sesiones-practica.service.ts`): todo cambio bloquea antes la cuenta del
-  estudiante y comprueba `esPropio` otra vez, porque el tutor pudo perderlo con la práctica abierta. Cerrar es
-  la excepción: siempre puede quien la abrió. `finDe` decide si terminó: tras una hora sin actividad, ya
+  estudiante y comprueba `puedeSeguir` otra vez, porque quien la abrió pudo perder al estudiante o el rol con la
+  práctica abierta. Cerrar es la excepción: siempre puede quien la abrió. `finDe` decide si terminó: tras una hora sin actividad, ya
   terminó aunque `fecha_fin` esté vacía. No mirar solo esa columna. La anterior se cierra antes de guardar la
-  nueva, por `uq_sesion_abierta`. `cerrarLaAbierta` supone que toda sesión abierta es de un tutor: revisarla
-  al agregar las de prueba (RF-39a) y las autónomas (RF-30).
+  nueva, por `uq_sesion_abierta`.
+- **La finalidad de una práctica decide el rol** de quien es tutor y administrador: la ordinaria exige ser tutor
+  y tener al estudiante; la de prueba, ser administrador y usar una cuenta de prueba. `exigirElRolDe` lo
+  comprueba al abrir, antes de consultar la base. Después lo hace `puedeSeguir`, porque `@Roles` admite los dos.
+  Solo conoce esas dos finalidades: revisarla al agregar las autónomas (RF-30) y las de investigación.
+- **Desconexiones de una práctica:** llega el total de la sesión y queda el mayor. No es actividad: lleva
+  `@SinActividad()` y no cambia `ultima_actividad_en`. Se aceptan con la práctica terminada.
+- **Ajustes de una práctica:** el tiempo de cierre va a la sesión y al perfil en la misma transacción, con
+  `IdentidadService.cambiarTiempoDeCierre`. El modo de narración nunca cambia el perfil.
 - **Listas de estudiantes y `GET /v1/grupos/{id}`**: todas sus consultas van en una transacción
   `RepeatableRead`, y lo que se pida a `identidad` recibe ese mismo cliente. Si no, quien acaba de
   perder a un estudiante podría recibir el nombre de un menor recién activado. `GET` de una práctica, igual.

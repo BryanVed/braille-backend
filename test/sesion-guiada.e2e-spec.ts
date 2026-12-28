@@ -15,12 +15,21 @@ const NO_SE_ABRIO =
   'No se pudo abrir la práctica. Vuelva a la lista de estudiantes e inténtelo otra vez.';
 const SIN_MODO =
   'Elija cómo quiere oír el sitio: con su lector de pantalla o con la voz del sitio.';
+const SOLO_ADMINISTRADOR =
+  'Solo un administrador puede abrir una sesión de prueba o indicar un tutor acompañante. Abra una práctica ' +
+  'ordinaria sin acompañante.';
+const SOLO_EL_TUTOR =
+  'Solo el tutor del estudiante puede abrir una práctica ordinaria. Si quiere probar el sistema, elija una ' +
+  'cuenta de prueba y abra una sesión de prueba.';
+const SIN_TIEMPO = 'Escriba el tiempo de cierre en segundos, sin decimales, de 1 a 30.';
+const SIN_DATOS = 'Faltan los datos o no tienen el formato esperado. Revíselos e intente de nuevo.';
 
 describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
   let app: NestFastifyApplication;
   const consultas: string[] = [];
   const practica = `${PRACTICAS}/${randomUUID()}`;
   const DATOS = { id: randomUUID(), estudianteId: randomUUID(), modoNarracion: 'VOZ_SITIO' };
+  const PRUEBA = { ...DATOS, finalidad: 'PRUEBA' };
 
   beforeAll(async () => {
     app = await crearApp({ consultas });
@@ -44,7 +53,7 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
       venceEn: ahora,
     });
   }
-  type Metodo = 'GET' | 'POST';
+  type Metodo = 'GET' | 'POST' | 'PATCH';
   const pedir = (
     method: Metodo,
     url: string,
@@ -63,24 +72,47 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
     ['ver una práctica', 'GET', practica],
     ['informar actividad', 'POST', `${practica}/actividad`],
     ['cerrar una práctica', 'POST', `${practica}/cierre`],
+    ['informar desconexiones', 'POST', `${practica}/desconexiones`, { total: 1 }],
+    ['ajustar una práctica', 'PATCH', practica, { tiempoCierreS: 5 }],
   ];
 
   it.each(OPERACIONES)(
-    'casos 252 y 258: %s exige la sesión de un tutor',
+    'caso 258: %s exige la sesión de un tutor o de un administrador',
     async (_caso, metodo, url, datos) => {
       vi.restoreAllMocks();
       const sinSesion = await app.inject({ method: metodo, url, payload: datos });
       consultas.length = 0;
-      const respuestas = [sinSesion.statusCode];
-      for (const rol of ['ESTUDIANTE', 'ADMINISTRADOR'] as const) {
-        entrarComo([rol]);
-        respuestas.push((await pedir(metodo, url, datos)).statusCode);
-      }
+      entrarComo(['ESTUDIANTE']);
+      const deEstudiante = await pedir(metodo, url, datos);
 
-      expect(respuestas).toEqual([401, 403, 403]);
+      expect([sinSesion.statusCode, deEstudiante.statusCode]).toEqual([401, 403]);
       expect(consultas).toEqual([]);
     },
   );
+
+  it.each<[string, NombreRol, object, string]>([
+    ['caso 252: un administrador abre una ordinaria', 'ADMINISTRADOR', DATOS, SOLO_EL_TUTOR],
+    [
+      'caso 252: también si dice la finalidad',
+      'ADMINISTRADOR',
+      { ...DATOS, finalidad: 'ORDINARIA' },
+      SOLO_EL_TUTOR,
+    ],
+    ['caso 298: un tutor pide una prueba', 'TUTOR', PRUEBA, SOLO_ADMINISTRADOR],
+    [
+      'caso 298: un tutor dice quién acompaña',
+      'TUTOR',
+      { ...PRUEBA, tutorAcompananteId: randomUUID() },
+      SOLO_ADMINISTRADOR,
+    ],
+  ])('%s: 403, sin consultar la base', async (_caso, rol, datos, detalle) => {
+    entrarComo([rol]);
+
+    const r = await pedir('POST', PRACTICAS, datos);
+
+    expect([r.statusCode, r.json().detail]).toEqual([403, detalle]);
+    expect(consultas).toEqual([]);
+  });
 
   it.each(OPERACIONES.filter(([, metodo]) => metodo !== 'GET'))(
     'caso 258: %s desde otro origen responde 403',
@@ -139,10 +171,45 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
       [falta('cerrarAbierta', 'Revise este dato.')],
     ],
     // Caso 253.
-    ['pide una investigación', { ...DATOS, finalidad: 'INVESTIGACION' }, [DE_MAS]],
+    [
+      'pide una investigación',
+      { ...DATOS, finalidad: 'INVESTIGACION' },
+      [falta('finalidad', 'Elija si es una práctica ordinaria o una sesión de prueba.')],
+    ],
     ['sobra un campo', { ...DATOS, 'valor-raro': 1 }, [DE_MAS]],
+    // Casos 298 y 299: van antes del 403 por la finalidad, porque quien pide es un tutor.
+    [
+      'una prueba trae un grupo',
+      { ...PRUEBA, grupoId: randomUUID() },
+      [
+        falta(
+          'grupoId',
+          'Una sesión de prueba no lleva grupo. Quite el grupo e inténtelo otra vez.',
+        ),
+      ],
+    ],
+    ...[DATOS, { ...DATOS, finalidad: 'ORDINARIA' }].map((datos): [string, object, object[]] => [
+      'una ordinaria trae acompañante',
+      { ...datos, tutorAcompananteId: randomUUID() },
+      [
+        falta(
+          'tutorAcompananteId',
+          'Una práctica ordinaria no lleva tutor acompañante. Quítelo e inténtelo otra vez.',
+        ),
+      ],
+    ]),
+    [
+      'el acompañante está mal',
+      { ...PRUEBA, tutorAcompananteId: 'valor-raro' },
+      [
+        falta(
+          'tutorAcompananteId',
+          'Esa persona no puede acompañar la práctica. Elija a un tutor de la lista.',
+        ),
+      ],
+    ],
   ])(
-    'casos 253 y 257: si %s, 400 sin repetirlo ni consultar la base',
+    'casos 253, 257 y 299: si %s, 400 sin repetirlo ni consultar la base',
     async (_caso, datos, errores) => {
       const r = await pedir('POST', PRACTICAS, datos);
 
@@ -153,26 +220,83 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
     },
   );
 
-  it.each<[Metodo, string]>([
+  it.each<[string, unknown, object[]]>([
+    ['es negativo', { total: -1 }, [falta('total', 'Revise este dato.')]],
+    ['no es entero', { total: 1.5 }, [falta('total', 'Revise este dato.')]],
+    ['pasa de 32 767', { total: 32_768 }, [falta('total', 'Revise este dato.')]],
+    ['no es un número', { total: 'valor-raro' }, [falta('total', 'Revise este dato.')]],
+    ['falta', {}, [falta('total', 'Revise este dato.')]],
+    ['trae otro dato', { total: 1, 'valor-raro': 1 }, [DE_MAS]],
+  ])('caso 305: si el total de desconexiones %s, 400', async (_caso, datos, errores) => {
+    const r = await pedir('POST', `${practica}/desconexiones`, datos as object);
+
+    expect(r.statusCode).toBe(400);
+    expect(r.json().errores).toEqual(errores);
+    expect(r.body).not.toContain('valor-raro');
+    expect(consultas).toEqual([]);
+  });
+
+  it.each<[string, object | undefined, object[]]>([
+    ['308: viene vacía', {}, [falta('cuerpo', SIN_DATOS)]],
+    ['308: no trae cuerpo', undefined, [falta('cuerpo', SIN_DATOS)]],
+    ...[0, 31, 2.5, 'valor-raro', null].map((tiempoCierreS): [string, object, object[]] => [
+      `308: el tiempo es ${tiempoCierreS}`,
+      { tiempoCierreS },
+      [falta('tiempoCierreS', SIN_TIEMPO)],
+    ]),
+    [
+      '309: el modo de narración está mal',
+      { modoNarracion: 'valor-raro' },
+      [falta('modoNarracion', SIN_MODO)],
+    ],
+    // Casos 301 y 310: se fijan al abrir y no se pueden cambiar.
+    ...(
+      [
+        ['310', { modoEscritura: 'FORMACION' }],
+        ['310', { orientacionBotones: 'PIZARRA' }],
+        ['310', { anunciarPunto: true }],
+        ['301', { finalidad: 'PRUEBA' }],
+        ['301', { estudianteId: randomUUID() }],
+        ['301', { grupoId: randomUUID() }],
+      ] as const
+    ).map(([caso, dato]): [string, object, object[]] => [
+      `${caso}: trae ${Object.keys(dato)[0]}`,
+      { tiempoCierreS: 5, ...dato },
+      [DE_MAS],
+    ]),
+  ])('ajustes, caso %s: 400 sin consultar la base', async (_caso, datos, errores) => {
+    const r = await pedir('PATCH', practica, datos);
+
+    expect(r.statusCode).toBe(400);
+    expect(r.json().errores).toEqual(errores);
+    expect(r.body).not.toContain('valor-raro');
+    expect(consultas).toEqual([]);
+  });
+
+  it.each<[Metodo, string, object?]>([
     ['GET', ''],
     ['POST', '/actividad'],
     ['POST', '/cierre'],
-  ])('caso 262: %s %s con un identificador mal escrito, 400', async (metodo, resto) => {
-    const r = await pedir(metodo, `${PRACTICAS}/valor-raro${resto}`);
+    ['POST', '/desconexiones', { total: 1 }],
+    ['PATCH', '', { tiempoCierreS: 5 }],
+  ])('caso 262: %s %s con un identificador mal escrito, 400', async (metodo, resto, datos) => {
+    const r = await pedir(metodo, `${PRACTICAS}/valor-raro${resto}`, datos);
 
     expect(r.statusCode).toBe(400);
     expect(r.json().errores).toEqual([falta('id', SIN_PRACTICA)]);
     expect(consultas).toEqual([]);
   });
 
-  it('caso 293: el contrato describe las cuatro operaciones y los motivos', async () => {
+  it('caso 293: el contrato describe las seis operaciones y los motivos', async () => {
     const { paths, components } = (await app.inject({ method: 'GET', url: '/docs-json' })).json();
     const { schemas } = components;
     const abrir = paths[PRACTICAS].post;
     const ver = paths[`${PRACTICAS}/{id}`].get;
     const avisar = paths[`${PRACTICAS}/{id}/actividad`].post;
     const cerrar = paths[`${PRACTICAS}/{id}/cierre`].post;
-    const todas = [abrir, ver, avisar, cerrar];
+    const desconectar = paths[`${PRACTICAS}/{id}/desconexiones`].post;
+    const ajustar = paths[`${PRACTICAS}/{id}`].patch;
+    const todas = [abrir, ver, avisar, cerrar, desconectar, ajustar];
 
     for (const { summary, security } of todas) {
       expect(summary).toBeTruthy();
@@ -183,6 +307,8 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
       ['200', '400', '401', '403', '404'],
       ['204', '400', '401', '403', '404', '409'],
       ['204', '400', '401', '403', '404'],
+      ['204', '400', '401', '403', '404'],
+      ['204', '400', '401', '403', '404', '409'],
     ]);
     const PRACTICA = { $ref: '#/components/schemas/PracticaAbierta' };
     for (const respuesta of [abrir.responses['200'], abrir.responses['201'], ver.responses['200']])
@@ -204,6 +330,15 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
     expect(schemas.PracticaAbierta.required).not.toContain('grupo');
     expect(schemas.DatosDeApertura).toMatchObject({
       required: ['id', 'estudianteId', 'modoNarracion'],
+      additionalProperties: false,
+    });
+    expect(schemas.DatosDeApertura.properties.finalidad.enum).toEqual(['ORDINARIA', 'PRUEBA']);
+    expect(schemas.TotalDeDesconexiones).toMatchObject({
+      required: ['total'],
+      properties: { total: { type: 'integer', minimum: 0, maximum: 32_767 } },
+    });
+    expect(schemas.AjustesDeLaPractica).toMatchObject({
+      properties: { tiempoCierreS: { type: 'integer', minimum: 1, maximum: 30 } },
       additionalProperties: false,
     });
     const conflicto = abrir.responses['409'].content['application/problem+json'].schema;

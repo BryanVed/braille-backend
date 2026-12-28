@@ -7,6 +7,9 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- Sesiones de prueba (RF-39a, RN-41, RN-44): `POST /v1/sesiones-practica` admite `finalidad`, `ORDINARIA` o `PRUEBA`. Si falta, es ordinaria. Un administrador abre la de prueba, solo con una cuenta de prueba, sin grupo, y puede decir qué tutor acompaña con `tutorAcompananteId`. Quien tiene los dos roles actúa según la finalidad. Quien pierde el rol con el que abrió la práctica solo puede cerrarla.
+- `POST /v1/sesiones-practica/{id}/desconexiones`: el sitio informa cuántas veces se desconectó el dispositivo en toda la sesión, y queda el mayor de los totales (RF-39a, RN-47). Vale también si la práctica ya terminó. No extiende la sesión de acceso.
+- `PATCH /v1/sesiones-practica/{id}`: ajusta una práctica abierta (RF-11, RN-49). El tiempo de cierre, de 1 a 30 segundos, queda en la sesión y en el perfil del estudiante, en una transacción. El modo de narración cambia solo en la sesión.
 - Módulo `progreso`, con la sesión guiada ordinaria (RF-45, RF-39a, RN-41, ADR-0022). `POST /v1/sesiones-practica`: un tutor abre la práctica de un estudiante propio, sin sus credenciales. La sesión queda a nombre del estudiante, con un código al azar como `4827-1536`, el grupo y la metodología que rigen (RN-23) y las preferencias de su perfil. Repetir la petición con el mismo `id` no abre otra.
 - `GET /v1/sesiones-practica/{id}`: la misma sesión después de recargar la página, y si ya terminó. `POST /v1/sesiones-practica/{id}/cierre` la cierra, también si el estudiante ya no es del tutor. Solo las usa quien la abrió.
 - `POST /v1/sesiones-practica/{id}/actividad`: el sitio informa cada 5 minutos que hubo uso. Tras una hora sin actividad, la práctica termina para todos, en la última (RN-47).

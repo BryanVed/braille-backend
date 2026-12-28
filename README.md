@@ -176,14 +176,17 @@ Un tutor crea sus grupos y agrega a sus estudiantes (RF-31).
 
 ## Sesión guiada
 
-Un tutor abre la práctica de un estudiante suyo, sin las credenciales del estudiante (RF-45, RF-39a).
+Un tutor abre la práctica de un estudiante suyo, sin las credenciales del estudiante (RF-45, RF-39a). Un
+administrador abre sesiones de prueba, solo con una cuenta de prueba.
 
-| Operación                                   | Qué recibe                                                                   | Qué hace                              |
-| ------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------- |
-| `POST /v1/sesiones-practica`                | `id`, `estudianteId` y `modoNarracion`. A veces, `grupoId` y `cerrarAbierta` | Abre la práctica y da su código       |
-| `GET /v1/sesiones-practica/{id}`            | —                                                                            | La muestra, para seguir tras recargar |
-| `POST /v1/sesiones-practica/{id}/actividad` | —                                                                            | Informa que hubo uso, cada 5 minutos  |
-| `POST /v1/sesiones-practica/{id}/cierre`    | —                                                                            | La cierra. Repetirlo no cambia nada   |
+| Operación                                       | Qué recibe                                                                   | Qué hace                                |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------- |
+| `POST /v1/sesiones-practica`                    | `id`, `estudianteId` y `modoNarracion`. A veces, `grupoId` y `cerrarAbierta` | Abre la práctica y da su código         |
+| `GET /v1/sesiones-practica/{id}`                | —                                                                            | La muestra, para seguir tras recargar   |
+| `POST /v1/sesiones-practica/{id}/actividad`     | —                                                                            | Informa que hubo uso, cada 5 minutos    |
+| `POST /v1/sesiones-practica/{id}/cierre`        | —                                                                            | La cierra. Repetirlo no cambia nada     |
+| `POST /v1/sesiones-practica/{id}/desconexiones` | `total`                                                                      | Anota las desconexiones del dispositivo |
+| `PATCH /v1/sesiones-practica/{id}`              | `tiempoCierreS`, `modoNarracion` o los dos                                   | Ajusta la práctica abierta              |
 
 - **El `id` lo genera el sitio.** Repetir la petición por una falla de red responde `200` con la misma sesión.
 - **Dos `409` se resuelven con otra respuesta** y llevan `motivo`. Con `ELEGIR_GRUPO`, se envía `grupoId`. Con
@@ -193,7 +196,12 @@ Un tutor abre la práctica de un estudiante suyo, sin las credenciales del estud
   queda marcado como estimado.
 - **Si el tutor pierde al estudiante,** solo puede cerrar la práctica. Lo demás responde `404`.
 - El cierre cuenta como actividad de la sesión de acceso: el reintento automático del sitio debe tener un límite.
-- Todavía no hay sesiones de prueba, tutor acompañante, desconexiones ni cambios durante la práctica.
+- **Sesión de prueba:** lleva `finalidad` en `PRUEBA`, sin grupo. Puede decir quién acompaña con
+  `tutorAcompananteId`. Quien es tutor y administrador actúa según la finalidad.
+- **Desconexiones:** el sitio envía el total de la sesión y queda el mayor. Con la misma sesión en dos pestañas,
+  los totales no se suman. El aviso no extiende la sesión de acceso y vale también si la práctica ya terminó.
+- **Ajustes:** el tiempo de cierre queda también en el perfil del estudiante. El modo de narración cambia solo en
+  esa sesión.
 
 ## Estudiantes menores de 18 años
 
@@ -296,6 +304,6 @@ ningún dato del menor.
 - [x] Módulo `grupos`: grupos y sus estudiantes (RF-31).
 - [ ] Módulo `grupos`: metodología y módulos asignados (RF-32a, RF-32b).
 - [x] Módulo `progreso`: sesión guiada ordinaria (RF-45, RF-39a).
-- [ ] Módulo `progreso`: sesiones de prueba y desconexiones (RF-39a), intentos con reenvío seguro (RF-23),
-      repeticiones (RF-39b) y metas (RF-42).
+- [x] Módulo `progreso`: sesiones de prueba, desconexiones y ajustes durante la práctica (RF-39a).
+- [ ] Módulo `progreso`: intentos con reenvío seguro (RF-23), repeticiones (RF-39b) y metas (RF-42).
 - [ ] Módulo `reportes`: panel del tutor (RF-33) y exportaciones (RF-25, RF-28).

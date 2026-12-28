@@ -1146,7 +1146,7 @@
     },
     "/v1/sesiones-practica": {
       "post": {
-        "description": "Queda a nombre del estudiante, sin sus credenciales. Si está en un solo grupo del tutor, rige ese. Solo hay una práctica abierta por estudiante: si ya hay una de la misma persona, si lleva una hora sin actividad o si quien la abrió ya no lo tiene, se cierra sin preguntar.",
+        "description": "Queda a nombre del estudiante, sin sus credenciales. La ordinaria la abre un tutor: si el estudiante está en un solo grupo suyo, rige ese. La de prueba la abre un administrador, con una cuenta de prueba. Solo hay una práctica abierta por estudiante: si ya hay una de la misma persona, si lleva una hora sin actividad o si quien la abrió ya no puede seguir en ella, se cierra sin preguntar.",
         "operationId": "SesionesPracticaController_abrir",
         "parameters": [],
         "requestBody": {
@@ -1181,19 +1181,19 @@
             }
           },
           "400": {
-            "description": "Falta un dato, no tiene el formato esperado o se envió otro (Problem Details)."
+            "description": "Falta un dato, no tiene el formato esperado o se envió otro. También si una prueba lleva grupo o una ordinaria lleva acompañante (Problem Details)."
           },
           "401": {
             "description": "No hay una sesión abierta o ya venció (Problem Details)."
           },
           "403": {
-            "description": "La sesión no es de un tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+            "description": "Un tutor pidió una prueba, un administrador que no es tutor pidió una ordinaria, la sesión no es de ninguno de los dos o la petición viene de un sitio no autorizado (Problem Details)."
           },
           "404": {
             "description": "No hay un estudiante o un grupo con ese identificador. La respuesta es la misma si es de otro tutor (Problem Details)."
           },
           "409": {
-            "description": "No se abrió. Con `motivo`, el sitio pregunta y repite la petición: `ELEGIR_GRUPO`, si el estudiante está en varios grupos del tutor y falta `grupoId`; `PRACTICA_ABIERTA`, si otra persona la tiene abierta y falta confirmar con `cerrarAbierta`. Sin `motivo`: es un registro previo, no está en el grupo elegido o el identificador ya se usó. Quien también es administrador recibe además la explicación si no es su estudiante, si es una cuenta de prueba o si es su propia cuenta (Problem Details).",
+            "description": "No se abrió. Con `motivo`, el sitio pregunta y repite la petición: `ELEGIR_GRUPO`, si el estudiante está en varios grupos del tutor y falta `grupoId`; `PRACTICA_ABIERTA`, si otra persona la tiene abierta y falta confirmar con `cerrarAbierta`. Sin `motivo`: es un registro previo, no está en el grupo elegido, el identificador ya se usó, la prueba no es con una cuenta de prueba o esa persona no puede acompañar. Quien también es administrador recibe además la explicación si no es su estudiante, si es una cuenta de prueba o si es su propia cuenta (Problem Details).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1243,7 +1243,7 @@
             "cookie": []
           }
         ],
-        "summary": "Abre la práctica de un estudiante del tutor",
+        "summary": "Abre la práctica de un estudiante del tutor o de una cuenta de prueba",
         "tags": [
           "sesiones-practica"
         ]
@@ -1283,10 +1283,10 @@
             "description": "No hay una sesión abierta o ya venció (Problem Details)."
           },
           "403": {
-            "description": "La sesión no es de un tutor (Problem Details)."
+            "description": "La sesión no es de un tutor ni de un administrador (Problem Details)."
           },
           "404": {
-            "description": "No hay una práctica con ese identificador. La respuesta es la misma si la abrió otra persona o si el estudiante ya no es del tutor (Problem Details)."
+            "description": "No hay una práctica con ese identificador. La respuesta es la misma si la abrió otra persona, si el estudiante ya no es del tutor o si quien abrió una prueba ya no es administrador (Problem Details)."
           }
         },
         "security": [
@@ -1294,7 +1294,62 @@
             "cookie": []
           }
         ],
-        "summary": "Muestra una práctica que abrió el tutor",
+        "summary": "Muestra una práctica que abrió la misma persona",
+        "tags": [
+          "sesiones-practica"
+        ]
+      },
+      "patch": {
+        "description": "El tiempo de cierre queda también en el perfil del estudiante. El modo de narración cambia solo en esta sesión. Lo demás se fija al abrirla.",
+        "operationId": "SesionesPracticaController_ajustar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AjustesDeLaPractica"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "La práctica quedó ajustada."
+          },
+          "400": {
+            "description": "No trae ningún ajuste, un valor no es válido o se envió otro dato (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay una práctica con ese identificador. La respuesta es la misma si la abrió otra persona, si el estudiante ya no es del tutor o si quien abrió una prueba ya no es administrador (Problem Details)."
+          },
+          "409": {
+            "description": "La práctica ya terminó: la cerraron, la abrieron en otro lugar o pasó una hora sin actividad. No se reabre (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Ajusta una práctica abierta",
         "tags": [
           "sesiones-practica"
         ]
@@ -1327,10 +1382,10 @@
             "description": "No hay una sesión abierta o ya venció (Problem Details)."
           },
           "403": {
-            "description": "La sesión no es de un tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
           },
           "404": {
-            "description": "No hay una práctica con ese identificador. La respuesta es la misma si la abrió otra persona o si el estudiante ya no es del tutor (Problem Details)."
+            "description": "No hay una práctica con ese identificador. La respuesta es la misma si la abrió otra persona, si el estudiante ya no es del tutor o si quien abrió una prueba ya no es administrador (Problem Details)."
           },
           "409": {
             "description": "La práctica ya terminó: la cerraron, la abrieron en otro lugar o pasó una hora sin actividad. No se reabre (Problem Details)."
@@ -1347,9 +1402,63 @@
         ]
       }
     },
+    "/v1/sesiones-practica/{id}/desconexiones": {
+      "post": {
+        "description": "El sitio envía el total de la sesión, y queda el mayor: repetirlo no suma. Con la misma sesión en dos pestañas, los totales tampoco se suman. También vale si la práctica ya terminó. No extiende la sesión de acceso.",
+        "operationId": "SesionesPracticaController_registrarDesconexiones",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotalDeDesconexiones"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "El total quedó anotado."
+          },
+          "400": {
+            "description": "El identificador o el total no son válidos (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay una práctica con ese identificador. La respuesta es la misma si la abrió otra persona, si el estudiante ya no es del tutor o si quien abrió una prueba ya no es administrador (Problem Details)."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Informa cuántas veces se desconectó el dispositivo",
+        "tags": [
+          "sesiones-practica"
+        ]
+      }
+    },
     "/v1/sesiones-practica/{id}/cierre": {
       "post": {
-        "description": "También si el estudiante ya no es suyo. Repetirlo no cambia nada. Si ya había pasado una hora sin actividad, el fin es la última. Cuenta como actividad de la sesión de acceso: un reintento automático del sitio debe tener un límite.",
+        "description": "También si ya no puede seguir en ella. Repetirlo no cambia nada. Si ya había pasado una hora sin actividad, el fin es la última. Cuenta como actividad de la sesión de acceso: un reintento automático del sitio debe tener un límite.",
         "operationId": "SesionesPracticaController_cerrar",
         "parameters": [
           {
@@ -1374,7 +1483,7 @@
             "description": "No hay una sesión abierta o ya venció (Problem Details)."
           },
           "403": {
-            "description": "La sesión no es de un tutor, o la petición viene de un sitio no autorizado (Problem Details)."
+            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
           },
           "404": {
             "description": "No hay una práctica con ese identificador, o la abrió otra persona (Problem Details)."
@@ -1385,7 +1494,7 @@
             "cookie": []
           }
         ],
-        "summary": "Cierra una práctica que abrió el tutor",
+        "summary": "Cierra una práctica que abrió la misma persona",
         "tags": [
           "sesiones-practica"
         ]
@@ -2080,8 +2189,22 @@
             ],
             "description": "El que usa el sitio ahora. Rige si el estudiante no tiene uno guardado."
           },
+          "finalidad": {
+            "description": "Si falta, es ordinaria. La ordinaria la abre un tutor; la de prueba, un administrador.",
+            "type": "string",
+            "enum": [
+              "ORDINARIA",
+              "PRUEBA"
+            ]
+          },
           "grupoId": {
-            "description": "Solo hace falta si el estudiante está en varios grupos del tutor.",
+            "description": "Solo hace falta si el estudiante está en varios grupos del tutor. Una prueba no lo lleva.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "tutorAcompananteId": {
+            "description": "El tutor que acompaña una sesión de prueba. Una ordinaria no lo lleva.",
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -2124,7 +2247,7 @@
               "LECTOR_PANTALLA",
               "VOZ_SITIO"
             ],
-            "description": "El del perfil o, si no tiene, el que usaba el tutor al abrir."
+            "description": "El del perfil o, si no tiene, el que usaba el sitio al abrir. Puede cambiar durante la sesión."
           },
           "modoEscritura": {
             "type": "string",
@@ -2237,6 +2360,41 @@
           "transcurridoMs",
           "terminada"
         ]
+      },
+      "AjustesDeLaPractica": {
+        "type": "object",
+        "properties": {
+          "tiempoCierreS": {
+            "description": "Queda en la sesión y en el perfil del estudiante.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "modoNarracion": {
+            "description": "Cambia solo en esta sesión.",
+            "type": "string",
+            "enum": [
+              "LECTOR_PANTALLA",
+              "VOZ_SITIO"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "TotalDeDesconexiones": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32767,
+            "description": "Cuántas van en toda la sesión, no cuántas hubo desde el último aviso."
+          }
+        },
+        "required": [
+          "total"
+        ],
+        "additionalProperties": false
       }
     }
   }
