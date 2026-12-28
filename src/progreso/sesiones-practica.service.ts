@@ -120,9 +120,16 @@ export class SesionesPracticaService {
     // También quien abre: guardar la sesión bloquea su fila.
     await this.identidad.bloquear(tx, [estudianteId, tutorId]);
     const ahora = new Date();
+    const repetida = await tx.sesionPractica.findUnique({ where: { id } });
+    if (
+      repetida?.abiertaPorId === tutorId &&
+      repetida.estudianteId === estudianteId &&
+      !(await this.grupos.esPropio(tx, estudianteId, tutorId))
+    ) {
+      throw new NotFoundException(ESTUDIANTE_NO_ENCONTRADO);
+    }
     const estudiante = await this.exigirQueLoAtiende(tx, estudianteId, sesion);
 
-    const repetida = await tx.sesionPractica.findUnique({ where: { id } });
     if (repetida) {
       // Sin grupo en la petición vale el que se dedujo la primera vez.
       const esLaMisma =

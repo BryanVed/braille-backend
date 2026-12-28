@@ -546,6 +546,19 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       expect(problema(await abrir({ id }))).toEqual([404, SIN_ESTUDIANTE]);
     });
 
+    it('caso 314: si perdió al estudiante y también es administrador, repetir da 404', async () => {
+      const persona = await guardarPersona(['TUTOR', 'ADMINISTRADOR']);
+      const token = await entrar(persona);
+      await vincular(estudiante, persona);
+      const id = await abierta({}, token);
+      await db.vinculoTutorEstudiante.updateMany({
+        where: { estudianteId: estudiante, tutorId: persona },
+        data: { activo: false },
+      });
+
+      expect(problema(await abrir({ id }, token))).toEqual([404, SIN_ESTUDIANTE]);
+    });
+
     it('caso 261: al recargar, es la misma sesión', async () => {
       await meter();
       const primera = (await abrir()).json();
@@ -622,6 +635,14 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
       esReciente(vieja.fechaFin, antes);
       expect(vieja.fechaFin!.getTime()).toBeLessThanOrEqual(actual.fechaInicio.getTime());
       expect(actual.fechaFin).toBeNull();
+    });
+
+    it('caso 279: tras 5 minutos y 30 segundos sin actividad, termina al reemplazarla', async () => {
+      const anterior = await abierta();
+      await envejecer(anterior, 5.5);
+      const nueva = await abierta();
+
+      expect((await guardada(anterior)).fechaFin).toEqual((await guardada(nueva)).fechaInicio);
     });
 
     it('caso 279: si llevaba más de 6 minutos sin actividad, termina en la última', async () => {
