@@ -229,8 +229,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   (`sesiones.bd-spec.ts`).
 - La API completa con base real (`acceso`, `entrada`, `recuperacion`, `usuarios`, `estudiantes`,
   `tutores-y-codigo`, `estudiantes-menores`, `grupos` y `estudiantes-del-grupo.bd-spec.ts`) usa
-  `braille_pruebas_api`, con el catálogo cargado. Guarda filas: cada prueba crea sus personas. `pnpm test:bd` crea las tres bases si faltan
-  y no borra nada.
+  `braille_pruebas_api`, con el catálogo cargado. Guarda filas: cada prueba crea sus personas.
+  `pnpm test:bd` crea las tres bases si faltan y no borra nada.
 - El comando del primer administrador (`primer-administrador.bd-spec.ts`) usa
   `braille_pruebas_comando`. Como solo funciona sin administradores, cada prueba pasa antes a
   tutores los que dejaron las anteriores.
@@ -295,8 +295,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   estudiante no existe o es ajeno. Si necesita otra cuenta, se bloquea en esa misma llamada, no
   después. El `403` va antes de consultar la base.
 - **Estudiante propio** (`GruposService.esPropio`, RN-02): vínculo activo o membresía activa en un grupo
-  del tutor. La lista (`propios`) sigue la misma regla. La sesión guiada y el panel deben usarla. Quien la consulte para
-  cambiar algo bloquea antes la cuenta del estudiante.
+  del tutor. La lista (`propios`) sigue la misma regla. La sesión guiada y el panel deben usarla. Quien
+  la consulte para cambiar algo bloquea antes la cuenta del estudiante.
 - **Retirar a un tutor** (`terminarVinculo`): si lo hace un administrador, el estudiante sale también de
   todos los grupos de ese tutor, en la misma transacción. En dos pasos, el tutor podría agregarlo a otro
   grupo entre uno y otro.

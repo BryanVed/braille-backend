@@ -75,7 +75,10 @@ export interface EstudianteVisible extends Omit<Estudiante, 'esCuentaDePrueba'> 
   grupos: { id: string; nombre: string; tutor?: TutorVisible }[];
 }
 
-/** Estudiantes, sus tutores y quién es propio de quién (RF-27, RN-02). La cuenta la escribe `identidad` (ADR-0022). */
+/**
+ * Estudiantes, sus tutores y quién es propio de quién (RF-27, RN-02). La cuenta la escribe `identidad`
+ * (ADR-0022).
+ */
 @Injectable()
 export class GruposService {
   constructor(
@@ -283,7 +286,8 @@ export class GruposService {
   /**
    * Bloquea al estudiante, y a la otra cuenta que use la operación, y comprueba que la sesión pueda usarlo. Todo
    * cambio de sus vínculos, su código, su autorización o su estado pasa por aquí. Los de sus grupos también la
-   * bloquean (`GruposDeTutorService`), así que ninguno ocurre a la vez que otro. El `404` es el mismo si no existe y si es ajeno: no lo revela.
+   * bloquean (`GruposDeTutorService`), así que ninguno ocurre a la vez que otro. El `404` es el mismo si no
+   * existe y si es ajeno: no lo revela.
    */
   private async bloquearEstudiante(
     tx: Prisma.TransactionClient,

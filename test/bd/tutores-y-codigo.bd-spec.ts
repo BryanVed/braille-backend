@@ -622,6 +622,7 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
 
         expect((await cuentaDe()).codigoAccesoHash).toBe(antes.codigoAccesoHash);
         expect(await tutoresDe()).toEqual([]);
+        expect(await gruposDe()).toEqual([]);
       },
     );
 
