@@ -96,6 +96,17 @@ export class TutorDeEstudiante {
   nombre!: string;
 }
 
+export class GrupoDeEstudiante {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ example: 'Grupo de la mañana' })
+  nombre!: string;
+
+  @ApiPropertyOptional({ description: 'Solo lo recibe un administrador.' })
+  tutor?: TutorDeEstudiante;
+}
+
 export class EstudianteDeLaLista {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -118,10 +129,24 @@ export class EstudianteDeLaLista {
   esCuentaDePrueba?: boolean;
 
   @ApiPropertyOptional({
+    description:
+      'Si tiene un vínculo activo con quien pide la lista. Si es falso, lo ve porque está en un grupo suyo. ' +
+      'Solo lo recibe un tutor.',
+  })
+  tieneVinculo?: boolean;
+
+  @ApiPropertyOptional({
     type: [TutorDeEstudiante],
     description: 'Los que tienen un vínculo activo. Solo los recibe un administrador.',
   })
   tutores?: TutorDeEstudiante[];
+
+  @ApiProperty({
+    type: [GrupoDeEstudiante],
+    description:
+      'Los grupos en que está, por nombre. Un tutor recibe solo los suyos. Puede estar vacía.',
+  })
+  grupos!: GrupoDeEstudiante[];
 }
 
 @ApiTags('estudiantes')
@@ -167,8 +192,8 @@ export class EstudiantesController {
   @ApiOperation({
     summary: 'Lista los estudiantes, por nombre',
     description:
-      'Un tutor recibe los que tienen un vínculo activo con él. Un administrador los recibe todos, con sus ' +
-      'tutores. No trae el código, el correo ni la edad.',
+      'Un tutor recibe los que tienen un vínculo activo con él o están en un grupo suyo. Un administrador los ' +
+      'recibe todos, con sus tutores y sus grupos. No trae el código, el correo ni la edad.',
   })
   @ApiOkResponse({ type: [EstudianteDeLaLista], description: 'Puede estar vacía.' })
   @ApiForbiddenResponse({
@@ -354,9 +379,11 @@ export class EstudiantesController {
   @ApiOperation({
     summary: 'Termina el vínculo entre un estudiante y un tutor',
     description:
-      'Lo hace ese mismo tutor o un administrador. El estudiante sale de la lista del tutor. Siguen su ' +
-      'cuenta, su historial y sus otros tutores. Si el vínculo no existe o ya terminó, un administrador ' +
-      'recibe `204` y un tutor, `404`.',
+      'Lo hace ese mismo tutor o un administrador. Siguen la cuenta del estudiante, su historial y sus otros ' +
+      'tutores. Si lo hace el tutor, el estudiante sigue en los grupos y en la lista de ese tutor si está en ' +
+      'uno. Si no está en ninguno, sale de la lista, y repetirlo responde `404`. Si lo hace un administrador, ' +
+      'el estudiante sale además de todos los grupos de ese tutor, aunque no haya un vínculo; repetirlo ' +
+      'responde `204`. Quien es tutor y administrador actúa como administrador.',
   })
   @ApiNoContentResponse({ description: 'El vínculo no está activo.' })
   @ApiBadRequestResponse({ description: 'Un identificador no es válido (Problem Details).' })

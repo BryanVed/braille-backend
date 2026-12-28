@@ -35,12 +35,24 @@ export async function enCarrera<T>(
   return pendiente!;
 }
 
-/** Una base para los servicios que abren su transacción: todo corre en la que controla `enCarrera`. */
+/**
+ * Una base para los servicios que abren su transacción: todo corre en la que controla `enCarrera`, que es
+ * `ReadCommitted`. Falla si el servicio pide otro aislamiento: la prueba no demostraría lo que hace la API.
+ */
 export const baseEn = (tx: Tx): PrismaService =>
   new Proxy(tx, {
     get: (cliente, nombre) =>
       nombre === '$transaction'
-        ? (trabajo: (tx: Tx) => Promise<unknown>) => trabajo(tx)
+        ? async (
+            trabajo: (tx: Tx) => Promise<unknown>,
+            { isolationLevel = 'ReadCommitted' }: { isolationLevel?: string } = {},
+          ) => {
+            if (isolationLevel !== 'ReadCommitted')
+              throw new Error(
+                `El servicio pidió ${isolationLevel} y la carrera usa ReadCommitted.`,
+              );
+            return trabajo(tx);
+          }
         : Reflect.get(cliente, nombre),
   }) as PrismaService;
 

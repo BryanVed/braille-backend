@@ -235,6 +235,8 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
             estado: 'REGISTRO_PREVIO',
             esMenorDeEdad: true,
             tieneAutorizacion: false,
+            tieneVinculo: true,
+            grupos: [],
           },
         ]);
       },
@@ -502,7 +504,14 @@ describe('Estudiantes menores de edad con PostgreSQL (RF-27, RF-51, RN-05, RN-14
         });
         expect(cuenta.preferencia!.actualizadoEn.getTime()).toBeGreaterThanOrEqual(antes);
         expect(await lista()).toEqual([
-          { id, nombre: NOMBRE, estado: 'ACTIVA', esMenorDeEdad: true },
+          {
+            id,
+            nombre: NOMBRE,
+            estado: 'ACTIVA',
+            esMenorDeEdad: true,
+            tieneVinculo: true,
+            grupos: [],
+          },
         ]);
       },
     );

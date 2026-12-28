@@ -29,7 +29,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   tutor y del administrador, recuperación y creación directa de tutores). Los contenidos salen de
   RF-08 (series) y de la tabla del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29,
   la carga inicial de RF-08, RF-56, sin servicio de correo real, RF-27, de RF-51, el registro de
-  la autorización del titular y del acudiente y, de RF-31, los grupos sin estudiantes. Todo sin
+  la autorización del titular y del acudiente y RF-31, sin la sesión guiada ni el panel. Todo sin
   pantallas.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
@@ -39,7 +39,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de
   errores, OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de
   datos, el módulo `contenidos` (solo la metodología predeterminada), el módulo `grupos` (estudiantes
-  adultos y menores, sus tutores, su código y los grupos de cada tutor, sin estudiantes) y el módulo
+  adultos y menores, sus tutores, su código y los grupos de cada tutor) y el módulo
   `identidad`: entrada con correo y contraseña, sesiones de acceso, control por rol, límites de
   intentos, recuperación de la contraseña, creación de tutores y administradores, y el comando del
   primer administrador. Falta el servicio de correo.
@@ -228,9 +228,9 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   guardan filas las de concurrencia, cuyo orden fijan los bloqueos y no una espera fija
   (`sesiones.bd-spec.ts`).
 - La API completa con base real (`acceso`, `entrada`, `recuperacion`, `usuarios`, `estudiantes`,
-  `tutores-y-codigo`, `estudiantes-menores` y `grupos.bd-spec.ts`) usa `braille_pruebas_api`, con el catálogo
-  cargado. Guarda filas: cada prueba crea sus personas. `pnpm test:bd` crea las tres bases si faltan
-  y no borra nada.
+  `tutores-y-codigo`, `estudiantes-menores`, `grupos` y `estudiantes-del-grupo.bd-spec.ts`) usa
+  `braille_pruebas_api`, con el catálogo cargado. Guarda filas: cada prueba crea sus personas.
+  `pnpm test:bd` crea las tres bases si faltan y no borra nada.
 - El comando del primer administrador (`primer-administrador.bd-spec.ts`) usa
   `braille_pruebas_comando`. Como solo funciona sin administradores, cada prueba pasa antes a
   tutores los que dejaron las anteriores.
@@ -294,6 +294,12 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   Bloquea las cuentas por `id` ascendente (`IdentidadService.bloquear`) y da el mismo `404` si el
   estudiante no existe o es ajeno. Si necesita otra cuenta, se bloquea en esa misma llamada, no
   después. El `403` va antes de consultar la base.
+- **Estudiante propio** (`GruposService.esPropio`, RN-02): vínculo activo o membresía activa en un grupo
+  del tutor. La lista (`propios`) sigue la misma regla. La sesión guiada y el panel deben usarla. Quien
+  la consulte para cambiar algo bloquea antes la cuenta del estudiante.
+- **Retirar a un tutor** (`terminarVinculo`): si lo hace un administrador, el estudiante sale también de
+  todos los grupos de ese tutor, en la misma transacción. En dos pasos, el tutor podría agregarlo a otro
+  grupo entre uno y otro.
 - **Menores de 18 años** (RN-05): `registrarMenor`, `registrarAutorizacion` y `activar`. Antes de la
   autorización la fila solo tiene el seudónimo, la marca de menor, el rol y el vínculo; ningún
   mensaje repite un dato rechazado. `registrarAutorizacion` bloquea también a quien la registra. La
@@ -301,10 +307,15 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   Falta renovar una autorización vencida (RN-14). En producción no vale una cuya versión empiece por
   `VERSION_FICTICIA`: la de todo texto ficticio empieza así.
 - **Grupos de un tutor** (`grupos-de-tutor.service.ts`): toda operación filtra por el dueño en la misma
-  sentencia, y el `404` de un grupo ajeno va antes que el `409` del nombre. Quien es tutor y
-  administrador usa solo los suyos.
-- **Lista de un tutor** (`propios`): sus dos consultas van en una transacción `RepeatableRead`. Si
-  no, quien acaba de perder el vínculo podría recibir el nombre de un menor recién activado.
+  sentencia o antes de tocar al estudiante, y el `404` de un grupo ajeno va antes que el `409` del nombre.
+  Quien es tutor y administrador usa solo los suyos.
+- **Membresías:** agregar y quitar bloquean la cuenta del estudiante, no la fila del grupo. Orden: cuentas,
+  filas de `Grupo` si algún día hace falta, y al final miembros, vínculos y preferencias. Se sale de un
+  grupo solo con `sacarDeGrupos`, que limpia también el grupo principal. Quitar no usa `esPropio`: repetirlo
+  responde `204` aunque el estudiante ya sea ajeno o esté suprimido.
+- **Listas de estudiantes y `GET /v1/grupos/{id}`**: todas sus consultas van en una transacción
+  `RepeatableRead`, y lo que se pida a `identidad` recibe ese mismo cliente. Si no, quien acaba de
+  perder a un estudiante podría recibir el nombre de un menor recién activado.
 - **Seudónimo del menor** (`identidad/seudonimo.ts`): sale al azar. El orden de los bloqueos es
   primero las cuentas, con `IdentidadService.bloquear`, y después
   `pg_advisory_xact_lock(BLOQUEO_DE_SEUDONIMOS)`, una sola clave para todos. Una palabra nueva no

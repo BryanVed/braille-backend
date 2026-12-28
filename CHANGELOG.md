@@ -7,7 +7,8 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
-- `POST /v1/grupos`, `GET /v1/grupos` y `PATCH /v1/grupos/{id}`: un tutor crea sus grupos, los ve y les cambia el nombre (RF-31, RN-21, RN-22). Un grupo nuevo queda vacío y con la metodología predeterminada. Con un grupo ajeno o inexistente responde el mismo `404`. Un administrador que no es tutor recibe `403`. Todavía no se agregan estudiantes.
+- `GET /v1/grupos/{id}`, `POST /v1/grupos/{id}/estudiantes` y `DELETE /v1/grupos/{id}/estudiantes/{estudianteId}`: un tutor ve un grupo suyo, y agrega o quita a sus estudiantes (RF-31, RN-21). Quitar vale solo para ese grupo, no borra nada y, si era el grupo principal del estudiante, lo deja sin ninguno. Un registro previo no entra en un grupo hasta que se active la cuenta (RN-05).
+- `POST /v1/grupos`, `GET /v1/grupos` y `PATCH /v1/grupos/{id}`: un tutor crea sus grupos, los ve y les cambia el nombre (RF-31, RN-21, RN-22). Un grupo nuevo queda vacío y con la metodología predeterminada. Con un grupo ajeno o inexistente responde el mismo `404`. Un administrador que no es tutor recibe `403`.
 - Migración `nombre_de_grupo_unico`: un tutor no tiene dos grupos con el mismo nombre, y la API responde `409`. No distingue las mayúsculas, los espacios de más ni la forma Unicode de una tilde; las tildes sí distinguen. **Exige PostgreSQL 17** o posterior, por la intercalación `pg_c_utf8`.
 - Módulo `contenidos`, que por ahora solo dice cuál es la metodología predeterminada (ADR-0022).
 - `POST /v1/estudiantes/registros-previos`: un tutor o un administrador hace el registro previo de un menor de 18 años (RF-27, RN-05). No recibe datos del menor: solo quedan un seudónimo generado, la marca de menor, el rol y, si corresponde, el vínculo con el tutor. También en producción con el texto ficticio.
@@ -16,13 +17,13 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 - `POST /v1/estudiantes/{id}/activacion`: un tutor del estudiante o un administrador envía el nombre y la edad, de 1 a 17 años (RF-27, RN-05). En una transacción quedan los datos, la cuenta activa, las preferencias iniciales y el código de acceso. Sin la autorización vigente responde `409` y no guarda nada. En producción no vale una registrada con el texto ficticio.
 - La lista de un tutor lee los vínculos y las cuentas en un mismo instante: si pierde el vínculo mientras se arma, no recibe el nombre de un menor recién activado (RN-02).
 - Tutor de un estudiante (RF-27, RN-04, RN-21, ADR-0022): el administrador lo elige con `tutorId` en `POST /v1/estudiantes` o después, con `POST /v1/estudiantes/{id}/tutores`. Los tutores que ya tenía siguen. Si la persona elegida no es un tutor con la cuenta activa, responde `409`. Un tutor que elige un tutor recibe `403`.
-- `DELETE /v1/estudiantes/{id}/tutores/{tutorId}`: un administrador o el mismo tutor termina el vínculo. La fila queda, inactiva. Si no existe o ya terminó, el administrador recibe `204` y el tutor, `404`.
+- `DELETE /v1/estudiantes/{id}/tutores/{tutorId}`: un administrador o el mismo tutor termina el vínculo. La fila queda, inactiva. Repetirlo no cambia nada: el administrador recibe `204`, y el tutor también mientras el estudiante siga en un grupo suyo. Si ya no es suyo, el tutor recibe `404`.
 - `GET /v1/tutores`: el administrador ve los tutores con cuenta activa (RF-27, RF-29).
 - `POST /v1/estudiantes/{id}/codigo`: un tutor del estudiante o un administrador genera un código nuevo (RN-06, ADR-0021). El anterior deja de servir y se borran, en la misma transacción, las sesiones abiertas con código.
 - `POST /v1/estudiantes/cuentas-de-prueba`: el administrador crea una cuenta ficticia, sin edad, autorización, código ni tutor (RN-41, RN-44). También en producción con el texto ficticio. No admite después un tutor ni un código.
 - Un tutor recibe el mismo `404` si el estudiante no existe, está suprimido o no es suyo (RF-29, RN-02).
 - `POST /v1/estudiantes`: un tutor o un administrador crea la cuenta de un estudiante de 18 años o más (RF-27, RN-04, RN-14). En una transacción quedan la cuenta activa, el rol, la autorización de datos del titular, las preferencias iniciales, el código de acceso y, si la crea un tutor, el vínculo con él. Con menos de 18 años responde `400` y no guarda nada. En producción responde `503` mientras el texto de la autorización sea ficticio.
-- `GET /v1/estudiantes`: el tutor ve los que tienen un vínculo activo con él; el administrador, todos, con sus tutores (RF-29, RN-02).
+- `GET /v1/estudiantes`: el tutor ve los que tienen un vínculo activo con él o están en un grupo suyo; el administrador, todos, con sus tutores (RF-29, RN-02).
 - Código de acceso de seis cifras (RN-06, ADR-0024). Está solo en la respuesta que lo crea; la base guarda su huella HMAC-SHA-256. Si ya es de otra cuenta, se genera otro, con 5 intentos en total. Todavía no abre una sesión: eso llega con RF-30.
 - Variable `SECRETO_CODIGOS`, de 32 caracteres como mínimo. **En producción es obligatoria:** sin ella no arrancan la API, la carga inicial ni el comando del primer administrador. En desarrollo hay un valor público por defecto. `docker-compose.yml` lleva ese mismo valor, porque la imagen corre como producción.
 - Módulo `grupos`, con los vínculos entre tutores y estudiantes (ADR-0022), e `IdentidadService`, el servicio público de `identidad`.
@@ -53,6 +54,9 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Cambiado
 
+- Un estudiante es propio de un tutor si tiene un vínculo activo con él **o** está en un grupo suyo (RN-02). Vale para la lista, el código nuevo, la activación y el fin del vínculo.
+- `GET /v1/estudiantes` agrega `grupos` y, para un tutor, `tieneVinculo`. Un administrador recibe el tutor de cada grupo. La lista del administrador sale ahora de un solo instante, como la del tutor.
+- `DELETE /v1/estudiantes/{id}/tutores/{tutorId}`: si lo hace un administrador, el estudiante sale además de todos los grupos de ese tutor, en la misma transacción. Si lo hace el tutor, los grupos no cambian.
 - CORS admite `PATCH` para los orígenes de `ORIGENES_WEB`.
 - Una consulta (GET o HEAD) que se abre desde un enlace de otro sitio ya no extiende la sesión de acceso (ADR-0021, sección 4). Sigue exigiendo la sesión y el rol.
 - `ORIGENES_WEB` se valida al arrancar: una lista vacía o un origen con barra final, ruta o comodín detiene la API y dice cómo corregirlo. Antes se aceptaba, aunque nunca coincidía con el del navegador.

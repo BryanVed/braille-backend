@@ -100,6 +100,24 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       where: { estudianteId },
       orderBy: { tutorId: 'asc' },
     });
+  /** Lo deja en un grupo nuevo de ese tutor, o como quien ya salió de él. */
+  async function meterEnGrupo(estudianteId = estudiante, tutorId = tutor, activo = true) {
+    const { id: metodologiaId } = await db.metodologia.findFirstOrThrow();
+    const ahora = new Date();
+    const { id } = await db.grupo.create({
+      data: {
+        nombre: 'Grupo Ficticio',
+        tutorId,
+        metodologiaId,
+        fechaCreacion: ahora,
+        miembros: { create: { usuarioId: estudianteId, fechaIngreso: ahora, activo } },
+      },
+    });
+    return id;
+  }
+  /** Los grupos en los que sigue. */
+  const gruposDe = async (usuarioId = estudiante) =>
+    (await db.miembroGrupo.findMany({ where: { usuarioId, activo: true } })).map((m) => m.grupoId);
   /** Quiénes tienen un vínculo activo, en orden. */
   const tutoresDe = async (estudianteId = estudiante) =>
     (await vinculosDe(estudianteId)).filter((v) => v.activo).map((v) => v.tutorId);
@@ -328,25 +346,32 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
   });
 
   describe('terminar el vínculo', () => {
-    it.each(['un administrador', 'el mismo tutor'])('caso 171: lo termina %s', async (quien) => {
-      const otro = await guardarPersona(['TUTOR']);
-      const otroEstudiante = await guardarPersona(['ESTUDIANTE']);
-      await vincular();
-      await vincular(estudiante, otro);
-      await vincular(otroEstudiante);
-      const antes = await cuentaDe();
+    it.each(['un administrador', 'el mismo tutor'])(
+      'caso 171: sin grupos de ese tutor, lo termina %s',
+      async (quien) => {
+        const otro = await guardarPersona(['TUTOR']);
+        const otroEstudiante = await guardarPersona(['ESTUDIANTE']);
+        await vincular();
+        await vincular(estudiante, otro);
+        await vincular(otroEstudiante);
+        // Que esté en el grupo de otro tutor, o que haya salido de uno de este, no cambia nada.
+        const ajeno = await meterEnGrupo(estudiante, otro);
+        await meterEnGrupo(estudiante, tutor, false);
+        const antes = await cuentaDe();
 
-      const r = await terminar(quien === 'el mismo tutor' ? deTutor : deAdministrador);
+        const r = await terminar(quien === 'el mismo tutor' ? deTutor : deAdministrador);
 
-      expect(r.statusCode).toBe(204);
-      expect(r.body).toBe('');
-      expect(await lista()).toEqual([otroEstudiante]);
-      expect(await lista(await abrirSesion(otro))).toEqual([estudiante]);
-      // La fila queda, inactiva, y la cuenta no cambia.
-      expect(await vinculosDe()).toHaveLength(2);
-      expect(await tutoresDe()).toEqual([otro]);
-      expect(await cuentaDe()).toEqual({ ...antes, vinculosComoEstudiante: expect.any(Array) });
-    });
+        expect(r.statusCode).toBe(204);
+        expect(r.body).toBe('');
+        expect(await lista()).toEqual([otroEstudiante]);
+        expect(await lista(await abrirSesion(otro))).toEqual([estudiante]);
+        // La fila queda, inactiva, y la cuenta no cambia.
+        expect(await vinculosDe()).toHaveLength(2);
+        expect(await tutoresDe()).toEqual([otro]);
+        expect(await gruposDe()).toEqual([ajeno]);
+        expect(await cuentaDe()).toEqual({ ...antes, vinculosComoEstudiante: expect.any(Array) });
+      },
+    );
 
     it('un administrador termina uno que no existe o ya terminó: 204, sin cambios', async () => {
       const sinVinculo = await terminar();
@@ -496,12 +521,23 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
         'es de otro tutor',
         async () => {
           const id = await guardarPersona(['ESTUDIANTE']);
-          await vincular(id, await guardarPersona(['TUTOR']));
+          const otro = await guardarPersona(['TUTOR']);
+          await vincular(id, otro);
+          await meterEnGrupo(id, otro);
           return id;
         },
       ],
       ['no tiene tutor', () => guardarPersona(['ESTUDIANTE'])],
       ['ya no tiene el vínculo', vinculado(() => guardarPersona(['ESTUDIANTE']), false)],
+      [
+        'ya no tiene el vínculo y salió de su grupo',
+        async () => {
+          const id = await guardarPersona(['ESTUDIANTE']);
+          await vincular(id, tutor, false);
+          await meterEnGrupo(id, tutor, false);
+          return id;
+        },
+      ],
       ['es una cuenta de prueba', cuentaDePrueba],
       ['es un registro previo ajeno', registroPrevio],
       ['es el mismo tutor', () => Promise.resolve(tutor)],
@@ -509,6 +545,7 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
     const foto = async (id: string) => [
       await db.usuario.findUnique({ where: { id } }),
       await vinculosDe(id),
+      await db.miembroGrupo.findMany({ where: { usuarioId: id } }),
     ];
     const noEncontrado = (instance: string) => ({
       type: 'about:blank',
@@ -570,15 +607,24 @@ describe('Tutores, código nuevo y cuenta de prueba con PostgreSQL (RF-27, RN-02
       vi.mocked(codigos.generar).mockReturnValueOnce(uno).mockReturnValueOnce(otro);
     });
 
-    it('caso 175: si el vínculo termina primero, el tutor recibe 404 y el código no cambia', async () => {
-      await vincular();
-      const antes = await cuentaDe();
+    // Termina un administrador, así que sale también de los grupos de ese tutor (caso 222).
+    it.each([
+      ['sin grupos', () => Promise.resolve()],
+      ['en un grupo del tutor', () => meterEnGrupo()],
+    ])(
+      'caso 175: %s, si el vínculo termina primero, el tutor recibe 404 y el código no cambia',
+      async (_c, preparar) => {
+        await vincular();
+        await preparar();
+        const antes = await cuentaDe();
 
-      await expect(enCarrera(db, terminarEn, regenerar)).rejects.toMatchObject({ status: 404 });
+        await expect(enCarrera(db, terminarEn, regenerar)).rejects.toMatchObject({ status: 404 });
 
-      expect((await cuentaDe()).codigoAccesoHash).toBe(antes.codigoAccesoHash);
-      expect(await tutoresDe()).toEqual([]);
-    });
+        expect((await cuentaDe()).codigoAccesoHash).toBe(antes.codigoAccesoHash);
+        expect(await tutoresDe()).toEqual([]);
+        expect(await gruposDe()).toEqual([]);
+      },
+    );
 
     it('caso 175: si el código cambia primero, el cambio vale y el vínculo termina', async () => {
       await vincular();
