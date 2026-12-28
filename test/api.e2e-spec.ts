@@ -77,6 +77,7 @@ describe('API (e2e)', () => {
       '/v1/sesiones-practica',
       '/v1/sesiones-practica/{id}',
       '/v1/sesiones-practica/{id}/actividad',
+      '/v1/sesiones-practica/{id}/desconexiones',
       '/v1/sesiones-practica/{id}/cierre',
     ]);
   });

@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { z } from 'zod';
 import type { SesionVigente } from '../comun/acceso.js';
 import { ConflictoConMotivo } from '../comun/conflicto.js';
@@ -30,13 +35,22 @@ const MINUTO = 60_000;
 const INACTIVIDAD = 60 * MINUTO;
 /** El sitio avisa cada 5 minutos. Con uno de margen, una actividad de este tiempo dice que seguía en uso. */
 const RECIENTE = 6 * MINUTO;
+/** Lo que admite la columna. */
+const MAXIMO_DE_DESCONEXIONES = 32_767;
 
 const NO_SE_ABRIO =
   'No se pudo abrir la práctica. Vuelva a la lista de estudiantes e inténtelo otra vez.';
 const NO_DISPONIBLE = 'Esta práctica ya no está disponible. Vuelva a la lista de estudiantes.';
+const NO_PUEDE_ACOMPANAR =
+  'Esa persona no puede acompañar la práctica. Elija a un tutor de la lista.';
+const TIEMPO_INVALIDO = 'Escriba el tiempo de cierre en segundos, sin decimales, de 1 a 30.';
 
 /** En minúsculas, como lo devuelve la base. */
 export const campoPracticaId = z.uuid({ error: NO_DISPONIBLE }).toLowerCase();
+
+const campoModoNarracion = z.enum(['LECTOR_PANTALLA', 'VOZ_SITIO'], {
+  error: 'Elija cómo quiere oír el sitio: con su lector de pantalla o con la voz del sitio.',
+});
 
 export const esquemaApertura = z
   .strictObject({
@@ -44,22 +58,75 @@ export const esquemaApertura = z
       description: 'Lo genera el sitio. Repetir la petición con el mismo no abre otra sesión.',
     }),
     estudianteId: campoEstudianteId,
-    modoNarracion: z
-      .enum(['LECTOR_PANTALLA', 'VOZ_SITIO'], {
-        error: 'Elija cómo quiere oír el sitio: con su lector de pantalla o con la voz del sitio.',
+    modoNarracion: campoModoNarracion.meta({
+      description: 'El que usa el sitio ahora. Rige si el estudiante no tiene uno guardado.',
+    }),
+    finalidad: z
+      .enum(['ORDINARIA', 'PRUEBA'], {
+        error: 'Elija si es una práctica ordinaria o una sesión de prueba.',
       })
+      .optional()
       .meta({
-        description: 'El que usa el sitio ahora. Rige si el estudiante no tiene uno guardado.',
+        description:
+          'Si falta, es ordinaria. La ordinaria la abre un tutor; la de prueba, un administrador.',
       }),
     grupoId: campoGrupoId.optional().meta({
-      description: 'Solo hace falta si el estudiante está en varios grupos del tutor.',
+      description:
+        'Solo hace falta si el estudiante está en varios grupos del tutor. Una prueba no lo lleva.',
+    }),
+    tutorAcompananteId: z.uuid({ error: NO_PUEDE_ACOMPANAR }).toLowerCase().optional().meta({
+      description: 'El tutor que acompaña una sesión de prueba. Una ordinaria no lo lleva.',
     }),
     cerrarAbierta: z.boolean().optional().meta({
       description: 'Confirma que se cierra la práctica que otra persona tiene abierta.',
     }),
   })
+  .superRefine(({ finalidad, grupoId, tutorAcompananteId }, contexto) => {
+    const sobra = (campo: string, message: string) =>
+      contexto.addIssue({ code: 'custom', path: [campo], message });
+    if (finalidad === 'PRUEBA') {
+      if (grupoId) {
+        sobra(
+          'grupoId',
+          'Una sesión de prueba no lleva grupo. Quite el grupo e inténtelo otra vez.',
+        );
+      }
+    } else if (tutorAcompananteId) {
+      sobra(
+        'tutorAcompananteId',
+        'Una práctica ordinaria no lleva tutor acompañante. Quítelo e inténtelo otra vez.',
+      );
+    }
+  })
   .meta({ id: 'DatosDeApertura' });
 export type DatosDeApertura = z.infer<typeof esquemaApertura>;
+
+export const esquemaDesconexiones = z
+  .strictObject({
+    total: z.int().min(0).max(MAXIMO_DE_DESCONEXIONES).meta({
+      description: 'Cuántas van en toda la sesión, no cuántas hubo desde el último aviso.',
+    }),
+  })
+  .meta({ id: 'TotalDeDesconexiones' });
+export type TotalDeDesconexiones = z.infer<typeof esquemaDesconexiones>;
+
+export const esquemaAjustes = z
+  .strictObject({
+    tiempoCierreS: z
+      .int({ error: TIEMPO_INVALIDO })
+      .min(1, { error: TIEMPO_INVALIDO })
+      .max(30, { error: TIEMPO_INVALIDO })
+      .optional()
+      .meta({ description: 'Queda en la sesión y en el perfil del estudiante.' }),
+    modoNarracion: campoModoNarracion.optional().meta({
+      description: 'Cambia solo en esta sesión.',
+    }),
+  })
+  .refine((ajustes) => Object.keys(ajustes).length > 0, {
+    error: 'Faltan los datos o no tienen el formato esperado. Revíselos e intente de nuevo.',
+  })
+  .meta({ id: 'AjustesDeLaPractica', minProperties: 1 });
+export type AjustesDeLaPractica = z.infer<typeof esquemaAjustes>;
 
 interface ConNombre {
   id: string;
@@ -81,8 +148,9 @@ export interface Practica {
 }
 
 /**
- * Sesiones guiadas que abre un tutor (RF-45, RF-39a). Toda operación que cambia una bloquea antes la cuenta
- * del estudiante: así no ocurre a la vez que otra, ni que la pérdida del estudiante (ADR-0022, sección 4).
+ * Sesiones guiadas (RF-45, RF-39a): las ordinarias las abre un tutor y las de prueba, un administrador. Toda
+ * operación que cambia una bloquea antes la cuenta del estudiante y la de quien la abrió: así no ocurre a la vez
+ * que otra, ni que la pérdida del estudiante o del rol (ADR-0022, sección 4).
  */
 @Injectable()
 export class SesionesPracticaService {
@@ -94,11 +162,12 @@ export class SesionesPracticaService {
     private readonly codigos: CodigosDeSesion,
   ) {}
 
-  /** Abre una práctica ordinaria. Si la petición es la repetición de otra, devuelve la que ya se abrió. */
+  /** Abre una práctica. Si la petición es la repetición de otra, devuelve la que ya se abrió. */
   async abrir(
     datos: DatosDeApertura,
     sesion: SesionVigente,
   ): Promise<{ esNueva: boolean; practica: Practica }> {
+    exigirElRolDe(datos.finalidad, sesion);
     try {
       return await this.codigos.conCodigoNuevo((codigo) =>
         this.enTransaccion((tx) => this.abrirCon(tx, codigo, datos, sesion)),
@@ -113,28 +182,28 @@ export class SesionesPracticaService {
   private async abrirCon(
     tx: Prisma.TransactionClient,
     codigoSesion: string,
-    { id, estudianteId, modoNarracion, grupoId, cerrarAbierta }: DatosDeApertura,
+    datos: DatosDeApertura,
     sesion: SesionVigente,
   ) {
-    const tutorId = sesion.usuario.id;
-    // También quien abre: guardar la sesión bloquea su fila.
-    await this.identidad.bloquear(tx, [estudianteId, tutorId]);
+    const { id, estudianteId, modoNarracion, grupoId, tutorAcompananteId } = datos;
+    const finalidad = datos.finalidad ?? 'ORDINARIA';
+    const personaId = sesion.usuario.id;
+    // También quien abre y quien acompaña: guardar la sesión bloquea sus filas.
+    await this.identidad.bloquear(tx, [
+      estudianteId,
+      personaId,
+      ...(tutorAcompananteId ? [tutorAcompananteId] : []),
+    ]);
     const ahora = new Date();
     const repetida = await tx.sesionPractica.findUnique({ where: { id } });
-    if (
-      repetida?.abiertaPorId === tutorId &&
-      repetida.estudianteId === estudianteId &&
-      !(await this.grupos.esPropio(tx, estudianteId, tutorId))
-    ) {
-      throw new NotFoundException(ESTUDIANTE_NO_ENCONTRADO);
-    }
-    const estudiante = await this.exigirQueLoAtiende(tx, estudianteId, sesion);
 
-    if (repetida) {
-      // Sin grupo en la petición vale el que se dedujo la primera vez.
+    if (repetida?.abiertaPorId === personaId && repetida.estudianteId === estudianteId) {
+      const estudiante = await this.estudianteDe(tx, repetida);
+      if (!estudiante) throw new NotFoundException(ESTUDIANTE_NO_ENCONTRADO);
       const esLaMisma =
-        repetida.abiertaPorId === tutorId &&
-        repetida.estudianteId === estudianteId &&
+        repetida.finalidad === finalidad &&
+        repetida.tutorAcompananteId === (tutorAcompananteId ?? null) &&
+        // Sin grupo en la petición vale el que se dedujo la primera vez.
         (!grupoId || repetida.grupoId === grupoId);
       if (!esLaMisma || finDe(repetida, ahora)) throw new ConflictException(NO_SE_ABRIO);
       return {
@@ -143,19 +212,31 @@ export class SesionesPracticaService {
       };
     }
 
-    const grupo = await this.grupos.grupoQueRige(tx, estudianteId, tutorId, grupoId);
+    const estudiante =
+      finalidad === 'PRUEBA'
+        ? await this.exigirCuentaDePrueba(tx, estudianteId)
+        : await this.exigirQueLoAtiende(tx, estudianteId, sesion);
+    if (repetida) throw new ConflictException(NO_SE_ABRIO);
+    if (tutorAcompananteId) await this.exigirQueAcompane(tx, tutorAcompananteId, estudianteId);
+
+    const grupo =
+      finalidad === 'PRUEBA'
+        ? undefined
+        : await this.grupos.grupoQueRige(tx, estudianteId, personaId, grupoId);
     const metodologiaId =
       grupo?.metodologiaId ?? (await this.contenidos.metodologiaPredeterminada(tx));
     const preferencias = await this.identidad.preferenciasDePractica(tx, estudianteId);
     // Antes de guardar la nueva: `uq_sesion_abierta` solo admite una.
-    await this.cerrarLaAbierta(tx, estudianteId, tutorId, cerrarAbierta, ahora);
+    await this.cerrarLaAbierta(tx, datos, personaId, ahora);
     const nueva = await tx.sesionPractica.create({
       data: {
         id,
         codigoSesion,
         estudianteId,
         tipo: 'GUIADA',
-        abiertaPorId: tutorId,
+        finalidad,
+        abiertaPorId: personaId,
+        tutorAcompananteId,
         metodologiaId,
         grupoId: grupo?.id,
         modoNarracionSesion: preferencias.modoNarracion ?? modoNarracion,
@@ -167,9 +248,11 @@ export class SesionesPracticaService {
   }
 
   /** La práctica, para seguir después de recargar la página. No cambia nada, aunque ya haya terminado. */
-  async ver(id: string, tutorId: string): Promise<Practica> {
+  async ver(id: string, personaId: string): Promise<Practica> {
     const leer = async (tx: Prisma.TransactionClient) => {
-      const practica = await tx.sesionPractica.findFirst({ where: { id, abiertaPorId: tutorId } });
+      const practica = await tx.sesionPractica.findFirst({
+        where: { id, abiertaPorId: personaId },
+      });
       const estudiante = practica && (await this.estudianteDe(tx, practica));
       if (!estudiante) throw new NotFoundException(NO_DISPONIBLE);
       return this.describir(tx, practica, estudiante, new Date());
@@ -179,16 +262,11 @@ export class SesionesPracticaService {
   }
 
   /** Anota que hubo uso. Una práctica que ya terminó no se reabre. */
-  async registrarActividad(id: string, tutorId: string): Promise<void> {
+  async registrarActividad(id: string, personaId: string): Promise<void> {
     await this.enTransaccion(async (tx) => {
-      const practica = await this.bloquearPractica(tx, id, tutorId);
-      if (!(await this.estudianteDe(tx, practica))) throw new NotFoundException(NO_DISPONIBLE);
+      const practica = await this.bloquearLaQueAtiende(tx, id, personaId);
       const ahora = new Date();
-      if (finDe(practica, ahora)) {
-        throw new ConflictException(
-          'Esta práctica ya terminó. Vuelva a la lista de estudiantes y abra una práctica nueva.',
-        );
-      }
+      exigirQueSiga(practica, ahora);
       // La hora nunca retrocede.
       await tx.sesionPractica.updateMany({
         where: { id, ultimaActividadEn: { lt: ahora } },
@@ -198,12 +276,45 @@ export class SesionesPracticaService {
   }
 
   /**
-   * Quien la abrió siempre puede cerrarla, aunque ya no tenga al estudiante: cerrar no entrega datos. Repetirlo
+   * Anota cuántas desconexiones del dispositivo van en la sesión. Queda el mayor de los totales: un aviso
+   * repetido o que llega tarde no suma. Vale también si ya terminó, porque ocurrieron durante la práctica.
+   */
+  async registrarDesconexiones(id: string, personaId: string, total: number): Promise<void> {
+    await this.enTransaccion(async (tx) => {
+      await this.bloquearLaQueAtiende(tx, id, personaId);
+      await tx.sesionPractica.updateMany({
+        where: { id, desconexiones: { lt: total } },
+        data: { desconexiones: total },
+      });
+    });
+  }
+
+  /** Cambia el tiempo de cierre, también en el perfil (RN-49), o el modo de narración, solo en la sesión. */
+  async ajustar(
+    id: string,
+    personaId: string,
+    { tiempoCierreS, modoNarracion }: AjustesDeLaPractica,
+  ): Promise<void> {
+    await this.enTransaccion(async (tx) => {
+      const practica = await this.bloquearLaQueAtiende(tx, id, personaId);
+      exigirQueSiga(practica, new Date());
+      await tx.sesionPractica.update({
+        where: { id },
+        data: { tiempoCierreS, modoNarracionSesion: modoNarracion },
+      });
+      if (tiempoCierreS !== undefined) {
+        await this.identidad.cambiarTiempoDeCierre(tx, practica.estudianteId, tiempoCierreS);
+      }
+    });
+  }
+
+  /**
+   * Quien la abrió siempre puede cerrarla, aunque ya no pueda seguir en ella: cerrar no entrega datos. Repetirlo
    * no cambia nada. Tras una hora sin actividad ya había terminado, y el cierre no la alarga.
    */
-  async cerrar(id: string, tutorId: string): Promise<void> {
+  async cerrar(id: string, personaId: string): Promise<void> {
     await this.enTransaccion(async (tx) => {
-      const practica = await this.bloquearPractica(tx, id, tutorId);
+      const practica = await this.bloquearPractica(tx, id, personaId);
       if (practica.fechaFin) return;
       const ahora = new Date();
       const fin = finDe(practica, ahora);
@@ -216,25 +327,23 @@ export class SesionesPracticaService {
 
   /**
    * Cierra la práctica abierta del estudiante, si la hay, para abrir otra (RN-47). Si es de otra persona que
-   * todavía puede seguir en ella, exige confirmarlo. Hoy solo hay sesiones guiadas ordinarias: las de otro
-   * tipo o finalidad las puede seguir quien no es su tutor.
+   * todavía puede seguir en ella, exige confirmarlo. La cuenta de esa persona no está bloqueada: si pierde el rol a
+   * la vez, a lo sumo se pide confirmar de más.
    */
   private async cerrarLaAbierta(
     tx: Prisma.TransactionClient,
-    estudianteId: string,
-    tutorId: string,
-    confirmado: boolean | undefined,
+    { estudianteId, cerrarAbierta }: DatosDeApertura,
+    personaId: string,
     ahora: Date,
   ): Promise<void> {
     const abierta = await tx.sesionPractica.findFirst({ where: { estudianteId, fechaFin: null } });
     if (!abierta) return;
     const { id, abiertaPorId, ultimaActividadEn } = abierta;
-    const fin = finDe(abierta, ahora);
     if (
-      !confirmado &&
-      !fin &&
-      abiertaPorId !== tutorId &&
-      (await this.grupos.esPropio(tx, estudianteId, abiertaPorId))
+      !cerrarAbierta &&
+      !finDe(abierta, ahora) &&
+      abiertaPorId !== personaId &&
+      (await this.puedeSeguir(tx, abierta))
     ) {
       throw new ConflictoConMotivo(
         'PRACTICA_ABIERTA',
@@ -268,30 +377,87 @@ export class SesionesPracticaService {
     return estudiante;
   }
 
-  /** La práctica que abrió esta persona, con la cuenta del estudiante bloqueada. */
+  /** La cuenta de prueba con la que se abre una sesión de prueba (RN-44). */
+  private async exigirCuentaDePrueba(
+    tx: Prisma.TransactionClient,
+    estudianteId: string,
+  ): Promise<Estudiante> {
+    const [estudiante] = await this.identidad.estudiantes([estudianteId], new Date(), tx);
+    if (!estudiante) throw new NotFoundException(ESTUDIANTE_NO_ENCONTRADO);
+    if (!estudiante.esCuentaDePrueba) {
+      throw new ConflictException(
+        'Una sesión de prueba solo se abre con una cuenta de prueba. Elija una de la lista.',
+      );
+    }
+    return estudiante;
+  }
+
+  /** La base no impide que acompañe el mismo estudiante. Su cuenta ya debe estar bloqueada. */
+  private async exigirQueAcompane(
+    tx: Prisma.TransactionClient,
+    acompananteId: string,
+    estudianteId: string,
+  ): Promise<void> {
+    if (
+      acompananteId === estudianteId ||
+      !(await this.identidad.esTutorActivo(tx, acompananteId))
+    ) {
+      throw new ConflictException(NO_PUEDE_ACOMPANAR);
+    }
+  }
+
+  /** La práctica que abrió esta persona, si todavía puede seguir en ella. Bloquea las dos cuentas. */
+  private async bloquearLaQueAtiende(
+    tx: Prisma.TransactionClient,
+    id: string,
+    personaId: string,
+  ): Promise<SesionPractica> {
+    const practica = await this.bloquearPractica(tx, id, personaId);
+    if (!(await this.estudianteDe(tx, practica))) throw new NotFoundException(NO_DISPONIBLE);
+    return practica;
+  }
+
+  /** La práctica que abrió esta persona, con su cuenta y la del estudiante bloqueadas. */
   private async bloquearPractica(
     tx: Prisma.TransactionClient,
     id: string,
-    tutorId: string,
+    personaId: string,
   ): Promise<SesionPractica> {
     const suya = await tx.sesionPractica.findFirst({
-      where: { id, abiertaPorId: tutorId },
+      where: { id, abiertaPorId: personaId },
       select: { estudianteId: true },
     });
     if (!suya) throw new NotFoundException(NO_DISPONIBLE);
-    await this.identidad.bloquear(tx, [suya.estudianteId]);
+    // También la de quien la abrió: así no pierde el rol mientras tanto.
+    await this.identidad.bloquear(tx, [suya.estudianteId, personaId]);
     // Otra vez: pudo cambiar mientras se esperaba el bloqueo.
     return tx.sesionPractica.findUniqueOrThrow({ where: { id } });
   }
 
-  /** El estudiante de la práctica, o nada si quien la abrió ya no lo tiene o la cuenta está suprimida (RN-02). */
+  /** El estudiante de la práctica, o nada si quien la abrió ya no puede seguir o la cuenta está suprimida. */
   private async estudianteDe(
     tx: Prisma.TransactionClient,
-    { estudianteId, abiertaPorId }: SesionPractica,
+    practica: SesionPractica,
   ): Promise<Estudiante | undefined> {
-    if (!(await this.grupos.esPropio(tx, estudianteId, abiertaPorId))) return undefined;
-    const [estudiante] = await this.identidad.estudiantes([estudianteId], new Date(), tx);
+    if (!(await this.puedeSeguir(tx, practica))) return undefined;
+    const [estudiante] = await this.identidad.estudiantes([practica.estudianteId], new Date(), tx);
     return estudiante;
+  }
+
+  /**
+   * Si quien abrió la práctica conserva lo que le permitió abrirla: en una de prueba, ser administrador
+   * (RN-44); en una ordinaria, ser tutor y tener al estudiante (RN-02). `@Roles` no basta: deja pasar a quien
+   * tenía los dos roles y perdió uno. Las de investigación y las autónomas necesitarán su propia regla.
+   */
+  private async puedeSeguir(
+    tx: Prisma.TransactionClient,
+    { finalidad, estudianteId, abiertaPorId }: SesionPractica,
+  ): Promise<boolean> {
+    if (finalidad === 'PRUEBA') return this.identidad.esAdministradorActivo(tx, abiertaPorId);
+    return (
+      (await this.identidad.esTutorActivo(tx, abiertaPorId)) &&
+      (await this.grupos.esPropio(tx, estudianteId, abiertaPorId))
+    );
   }
 
   private async describir(
@@ -338,6 +504,31 @@ function finDe(
   return ahora.getTime() - ultimaActividadEn.getTime() >= INACTIVIDAD
     ? ultimaActividadEn
     : undefined;
+}
+
+function exigirQueSiga(practica: SesionPractica, ahora: Date): void {
+  if (finDe(practica, ahora)) {
+    throw new ConflictException(
+      'Esta práctica ya terminó. Vuelva a la lista de estudiantes y abra una práctica nueva.',
+    );
+  }
+}
+
+/** La finalidad decide cómo actúa quien tiene los dos roles (RF-45, RN-41, RN-44). */
+function exigirElRolDe(finalidad: DatosDeApertura['finalidad'], { roles }: SesionVigente): void {
+  if (finalidad === 'PRUEBA') {
+    if (esAdministrador(roles)) return;
+    throw new ForbiddenException(
+      'Solo un administrador puede abrir una sesión de prueba o indicar un tutor acompañante. Abra una ' +
+        'práctica ordinaria sin acompañante.',
+    );
+  }
+  if (!roles.includes('TUTOR')) {
+    throw new ForbiddenException(
+      'Solo el tutor del estudiante puede abrir una práctica ordinaria. Si quiere probar el sistema, elija ' +
+        'una cuenta de prueba y abra una sesión de prueba.',
+    );
+  }
 }
 
 /** Un administrador ve a todos los estudiantes en su lista: a él se le dice el motivo. */

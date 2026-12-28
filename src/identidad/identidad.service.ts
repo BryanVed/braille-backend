@@ -78,6 +78,11 @@ const TUTOR_ACTIVO = {
   roles: { some: { rol: { nombre: 'tutor' } } },
 } satisfies Prisma.UsuarioWhereInput;
 
+const ADMINISTRADOR_ACTIVO = {
+  estadoCuenta: 'ACTIVA',
+  roles: { some: { rol: { nombre: 'administrador' } } },
+} satisfies Prisma.UsuarioWhereInput;
+
 export interface Estudiante {
   id: string;
   nombre: string;
@@ -319,6 +324,18 @@ export class IdentidadService {
     });
   }
 
+  /** El tiempo de cierre automático del perfil (RF-11, RN-49). La cuenta ya debe estar bloqueada. */
+  async cambiarTiempoDeCierre(
+    tx: Prisma.TransactionClient,
+    usuarioId: string,
+    tiempoCierreS: number,
+  ): Promise<void> {
+    await tx.preferenciaEstudiante.update({
+      where: { usuarioId },
+      data: { tiempoCierreS, actualizadoEn: new Date() },
+    });
+  }
+
   /** Los tutores con cuenta activa, por nombre. */
   async tutores(): Promise<{ id: string; nombre: string; correo: string | null }[]> {
     const cuentas = await this.prisma.usuario.findMany({
@@ -336,6 +353,11 @@ export class IdentidadService {
   /** Para confiar en la respuesta, la cuenta debe estar bloqueada. */
   async esTutorActivo(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
     return (await tx.usuario.count({ where: { id, ...TUTOR_ACTIVO } })) > 0;
+  }
+
+  /** Para confiar en la respuesta, la cuenta debe estar bloqueada. */
+  async esAdministradorActivo(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
+    return (await tx.usuario.count({ where: { id, ...ADMINISTRADOR_ACTIVO } })) > 0;
   }
 
   /** Los estudiantes con cuenta activa o en registro previo, por nombre. Sin `ids`, todos. */
