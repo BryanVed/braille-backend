@@ -11,12 +11,9 @@ import {
   campoEstudianteId,
   esAdministrador,
   ESTUDIANTE_NO_ENCONTRADO,
+  GRUPO_NO_ENCONTRADO,
   GruposService,
 } from './grupos.service.js';
-
-const NO_ENCONTRADO = 'No encontramos ese grupo. Vuelva a la lista de grupos y elíjalo otra vez.';
-
-export const campoGrupoId = z.uuid({ error: NO_ENCONTRADO });
 
 export const esquemaGrupo = z
   .strictObject({ nombre: crearCampoNombre('Escriba el nombre del grupo.', 'Grupo de la mañana') })
@@ -72,7 +69,7 @@ export class GruposDeTutorService {
     const { count } = await this.prisma.grupo
       .updateMany({ where: { id, tutorId }, data: { nombre: datos.nombre.trim() } })
       .catch(explicarNombreRepetido);
-    if (!count) throw new NotFoundException(NO_ENCONTRADO);
+    if (!count) throw new NotFoundException(GRUPO_NO_ENCONTRADO);
   }
 
   /** El grupo con los estudiantes que siguen en él, por nombre. De cada uno, solo cómo se llama (RNF-05). */
@@ -86,7 +83,7 @@ export class GruposDeTutorService {
           miembros: { where: { activo: true }, select: { usuarioId: true } },
         },
       });
-      if (!grupo) throw new NotFoundException(NO_ENCONTRADO);
+      if (!grupo) throw new NotFoundException(GRUPO_NO_ENCONTRADO);
       const ids = grupo.miembros.map(({ usuarioId }) => usuarioId);
       const estudiantes = await this.identidad.estudiantes(ids, new Date(), tx);
       return {
@@ -161,7 +158,7 @@ export class GruposDeTutorService {
     tutorId: string,
   ): Promise<void> {
     if (!(await tx.grupo.count({ where: { id, tutorId } }))) {
-      throw new NotFoundException(NO_ENCONTRADO);
+      throw new NotFoundException(GRUPO_NO_ENCONTRADO);
     }
   }
 }

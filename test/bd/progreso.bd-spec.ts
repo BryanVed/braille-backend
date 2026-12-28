@@ -121,6 +121,22 @@ describe('SesionPractica (RF-39a, RN-44)', () => {
         antes: [sesion({ fecha_fin: null })],
         sentencia: sesion({ codigo_sesion: 'S-2', fecha_fin: null }),
       },
+      { nombre: 'cerrada con un fin estimado', sentencia: sesion({ fin_estimado: true }) },
+      {
+        nombre: 'abierta con un fin estimado',
+        rechaza: 'ck_sesion_fin_estimado',
+        sentencia: sesion({ fecha_fin: null, fin_estimado: true }),
+      },
+      {
+        nombre: 'última actividad anterior al inicio',
+        rechaza: 'ck_sesion_actividad',
+        sentencia: sesion({ ultima_actividad_en: '2026-01-15T09:59:59Z' }),
+      },
+      {
+        nombre: 'sesión sin última actividad',
+        rechaza: 'ultima_actividad_en',
+        sentencia: sesion({ ultima_actividad_en: null }),
+      },
     ],
   );
 });

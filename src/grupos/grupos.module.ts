@@ -11,5 +11,6 @@ import { GruposService } from './grupos.service.js';
   imports: [IdentidadModule, ContenidosModule],
   controllers: [EstudiantesController, GruposController],
   providers: [GruposService, GruposDeTutorService],
+  exports: [GruposService],
 })
 export class GruposModule {}

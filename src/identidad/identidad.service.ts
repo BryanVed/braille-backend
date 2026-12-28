@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { hoyEnBogota, inicioDelDiaEnBogota } from '../comun/fecha.js';
 import { crearCampoNombre } from '../comun/nombre.js';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { PreferenciaEstudiante, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   exigirTextoDefinitivo,
@@ -87,6 +87,12 @@ export interface Estudiante {
   tieneAutorizacion?: boolean;
   esCuentaDePrueba: boolean;
 }
+
+/** Las que se aplican a una práctica (RN-49). Sin los ajustes de baja visión, que son datos sensibles. */
+export type PreferenciasDePractica = Pick<
+  PreferenciaEstudiante,
+  'modoNarracion' | 'modoEscritura' | 'orientacionBotones' | 'tiempoCierreS' | 'anunciarPunto'
+>;
 
 /**
  * Lo que `identidad` ofrece a los demás módulos (ADR-0022). No comprueba si el estudiante es propio: eso
@@ -294,6 +300,22 @@ export class IdentidadService {
     await tx.preferenciaEstudiante.updateMany({
       where: { usuarioId, grupoPrincipalId: { in: grupoIds } },
       data: { grupoPrincipalId: null, actualizadoEn: new Date() },
+    });
+  }
+
+  async preferenciasDePractica(
+    tx: Prisma.TransactionClient,
+    usuarioId: string,
+  ): Promise<PreferenciasDePractica> {
+    return tx.preferenciaEstudiante.findUniqueOrThrow({
+      where: { usuarioId },
+      select: {
+        modoNarracion: true,
+        modoEscritura: true,
+        orientacionBotones: true,
+        tiempoCierreS: true,
+        anunciarPunto: true,
+      },
     });
   }
 

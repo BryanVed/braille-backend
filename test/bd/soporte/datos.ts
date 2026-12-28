@@ -127,6 +127,7 @@ export const sesion = (cambios: Cambios = {}): Sentencia =>
     metodologia_id: METODOLOGIA,
     modo_narracion_sesion: 'voz_sitio',
     fecha_inicio: AHORA,
+    ultima_actividad_en: AHORA,
     fecha_fin: '2026-01-15T10:30:00Z',
     ...cambios,
   });

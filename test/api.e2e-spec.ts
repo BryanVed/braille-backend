@@ -74,6 +74,10 @@ describe('API (e2e)', () => {
       '/v1/grupos/{id}',
       '/v1/grupos/{id}/estudiantes',
       '/v1/grupos/{id}/estudiantes/{estudianteId}',
+      '/v1/sesiones-practica',
+      '/v1/sesiones-practica/{id}',
+      '/v1/sesiones-practica/{id}/actividad',
+      '/v1/sesiones-practica/{id}/cierre',
     ]);
   });
 });

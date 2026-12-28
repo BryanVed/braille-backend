@@ -13,14 +13,13 @@ import {
 } from '@nestjs/swagger';
 import { Roles, SesionActual, type SesionVigente } from '../comun/acceso.js';
 import {
-  campoGrupoId,
   esquemaEstudiantePorAgregar,
   esquemaGrupo,
   GruposDeTutorService,
   type DatosDeGrupo,
   type EstudiantePorAgregar,
 } from './grupos-de-tutor.service.js';
-import { campoEstudianteId } from './grupos.service.js';
+import { campoEstudianteId, campoGrupoId } from './grupos.service.js';
 
 const SOLO_TUTOR =
   'La sesión no es de un tutor, o la petición viene de un sitio no autorizado (Problem Details).';

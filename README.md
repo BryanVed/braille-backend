@@ -36,6 +36,7 @@ braille-backend/
 │  ├─ identidad/              Entrada, recuperación, cuentas, sesiones, roles, límites y primer administrador
 │  ├─ contenidos/             Metodología predeterminada
 │  ├─ grupos/                 Estudiantes y grupos de cada tutor
+│  ├─ progreso/               Sesiones de práctica
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
@@ -173,6 +174,27 @@ Un tutor crea sus grupos y agrega a sus estudiantes (RF-31).
 - La migración `nombre_de_grupo_unico` exige PostgreSQL 17 o posterior.
 - Crear un grupo exige la carga inicial (`pnpm db:cargar`), que trae la metodología.
 
+## Sesión guiada
+
+Un tutor abre la práctica de un estudiante suyo, sin las credenciales del estudiante (RF-45, RF-39a).
+
+| Operación                                   | Qué recibe                                                                   | Qué hace                              |
+| ------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------- |
+| `POST /v1/sesiones-practica`                | `id`, `estudianteId` y `modoNarracion`. A veces, `grupoId` y `cerrarAbierta` | Abre la práctica y da su código       |
+| `GET /v1/sesiones-practica/{id}`            | —                                                                            | La muestra, para seguir tras recargar |
+| `POST /v1/sesiones-practica/{id}/actividad` | —                                                                            | Informa que hubo uso, cada 5 minutos  |
+| `POST /v1/sesiones-practica/{id}/cierre`    | —                                                                            | La cierra. Repetirlo no cambia nada   |
+
+- **El `id` lo genera el sitio.** Repetir la petición por una falla de red responde `200` con la misma sesión.
+- **Dos `409` se resuelven con otra respuesta** y llevan `motivo`. Con `ELEGIR_GRUPO`, se envía `grupoId`. Con
+  `PRACTICA_ABIERTA`, se confirma con `cerrarAbierta`.
+- **Una sola práctica abierta por estudiante.** Si la abierta es de la misma persona, se reemplaza sin preguntar.
+- **Una hora sin actividad termina la práctica,** también para quien la abrió. El fin es la última actividad y
+  queda marcado como estimado.
+- **Si el tutor pierde al estudiante,** solo puede cerrar la práctica. Lo demás responde `404`.
+- El cierre cuenta como actividad de la sesión de acceso: el reintento automático del sitio debe tener un límite.
+- Todavía no hay sesiones de prueba, tutor acompañante, desconexiones ni cambios durante la práctica.
+
 ## Estudiantes menores de 18 años
 
 La cuenta pasa por tres pasos (RF-27, RF-51). Antes de la autorización del acudiente, la base no guarda
@@ -273,6 +295,7 @@ ningún dato del menor.
 - [x] Módulo `grupos`: estudiantes menores de edad, con la autorización del acudiente (RF-27, RF-51).
 - [x] Módulo `grupos`: grupos y sus estudiantes (RF-31).
 - [ ] Módulo `grupos`: metodología y módulos asignados (RF-32a, RF-32b).
-- [ ] Módulo `progreso`: intentos con reenvío seguro (RF-23), sesiones de práctica (RF-39a, RF-39b) y
-      metas (RF-42).
+- [x] Módulo `progreso`: sesión guiada ordinaria (RF-45, RF-39a).
+- [ ] Módulo `progreso`: sesiones de prueba y desconexiones (RF-39a), intentos con reenvío seguro (RF-23),
+      repeticiones (RF-39b) y metas (RF-42).
 - [ ] Módulo `reportes`: panel del tutor (RF-33) y exportaciones (RF-25, RF-28).
