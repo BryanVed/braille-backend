@@ -277,6 +277,19 @@ describe('Avance con PostgreSQL (RF-48, RF-44)', () => {
       expect(await todo()).toEqual(avance);
     });
 
+    it('caso 384: con el reloj del sitio adelantado, reenviarla tampoco cuenta como uso', async () => {
+      const practica = await abierta();
+      await fijar(practica, 179);
+      // Medio minuto en el futuro: cabe en el margen, y el uso queda en la hora del servidor.
+      const aviso = { desdeInicioMs: 180 * MINUTO + 30_000 };
+      expect((await presentar(practica, aviso)).statusCode).toBe(204);
+      const fila = await guardada(practica);
+
+      expect((await presentar(practica, aviso)).statusCode).toBe(204);
+
+      expect(await guardada(practica)).toEqual(fila);
+    });
+
     it('caso 385: otra vez otro día no cambia el avance, y si llega una más antigua queda esa', async () => {
       const primera = await abierta();
       const en = await fijar(primera);

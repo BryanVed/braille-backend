@@ -235,8 +235,8 @@ petición. Solo la usa quien abrió la práctica. Cada actividad lleva solo sus 
 ## Presentaciones y avance
 
 `POST /v1/sesiones-practica/{id}/presentaciones` anota que un signo se presentó (RF-48). Recibe `moduloId`, `signo`
-y `desdeInicioMs`, y responde `204`. No crea un intento. Repetirla no cambia nada. Los errores son los de los
-intentos.
+y `desdeInicioMs`, y responde `204`. No crea un intento. Presentar otra vez el signo cuenta como actividad, sin cambiar
+el avance. Reenviar el mismo aviso no cambia nada. Los errores son los de los intentos.
 
 - **Va en la misma cola que los intentos, antes de ellos.** Si un reconocimiento llega antes que la presentación de
   sus signos, responde `422` y se pierde.

@@ -82,7 +82,10 @@ export async function avanceDe(
   });
 }
 
-/** Anota que un signo se presentó (RN-32). Queda la fecha más antigua. Las cuentas ya deben estar bloqueadas. */
+/**
+ * Anota que un signo se presentó (RN-32). Queda la fecha más antigua. Las cuentas ya deben estar bloqueadas.
+ * Responde falso si es el reenvío del aviso que dejó esa fecha: no es uso nuevo.
+ */
 export async function anotarPresentacion(
   tx: Tx,
   modulo: ModuloConSignos,
@@ -90,12 +93,13 @@ export async function anotarPresentacion(
   practica: SesionPractica,
   realizadoEn: Date,
   ahora: Date,
-): Promise<void> {
+): Promise<boolean> {
   const deEste = { usuarioId: practica.estudianteId, moduloId: modulo.id, simboloId };
   const previa = await tx.progresoSignoModulo.findUnique({
     where: { usuarioId_moduloId_simboloId: deEste },
   });
-  if (previa?.primeraPresentacionEn && previa.primeraPresentacionEn <= realizadoEn) return;
+  const primera = previa?.primeraPresentacionEn;
+  if (primera && primera <= realizadoEn) return primera < realizadoEn;
   const cambio = { presentado: true, primeraPresentacionEn: realizadoEn, actualizadoEn: ahora };
   await tx.progresoSignoModulo.upsert({
     where: { usuarioId_moduloId_simboloId: deEste },
@@ -104,6 +108,7 @@ export async function anotarPresentacion(
   });
   await avanzarLectura(tx, modulo, practica);
   await avanzarEscritura(tx, modulo, practica.estudianteId, ahora);
+  return true;
 }
 
 /** Anota un acierto ya guardado, si cuenta para la escritura. Quita la marca de pendiente (RN-39). */

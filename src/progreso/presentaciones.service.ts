@@ -15,7 +15,10 @@ export class PresentacionesService {
     private readonly contenidos: ContenidosService,
   ) {}
 
-  /** Repetirla no cambia nada: ni la primera fecha ni el uso, que no retrocede. */
+  /**
+   * Presentar otra vez el signo cuenta como uso, sin cambiar el avance. Reenviar un aviso no suma nada. Los que no
+   * dejaron la primera fecha no se reconocen: si venían del futuro, el uso avanza hasta su momento, un minuto a lo sumo.
+   */
   async guardar(
     practicaId: string,
     personaId: string,
@@ -29,8 +32,8 @@ export class PresentacionesService {
         const modulo = await this.contenidos.modulo(tx, moduloId);
         const presentado = modulo?.signos.find(({ caracter }) => caracter === signo);
         if (!modulo || !presentado) throw signoDeOtroModulo('signo');
-        await anotarPresentacion(tx, modulo, presentado.id, practica, realizadoEn, ahora);
-        await contarComoUso(tx, practica, uso);
+        if (await anotarPresentacion(tx, modulo, presentado.id, practica, realizadoEn, ahora))
+          await contarComoUso(tx, practica, uso);
       },
       // Tras esperar un bloqueo, cada consulta ve lo que confirmó la otra transacción.
       { isolationLevel: 'ReadCommitted' },
