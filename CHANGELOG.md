@@ -7,6 +7,10 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- `POST /v1/sesiones-practica/{id}/presentaciones`: anota que un signo se presentó, sin calificarlo ni crear un intento (RF-48, RN-32). Queda la fecha más antigua; repetirlo no cambia nada. Cuenta como uso de la práctica, con las reglas de los intentos.
+- Progreso por módulo (RF-48, RF-44, RN-31, RN-35): la lectura se completa al presentar todos los signos y la escritura, con un acierto en cada uno. El módulo 0 se aprueba solo con el dictado de sus puntos. Un módulo aprobado no vuelve atrás. Cuentan los intentos guardados antes de esta versión.
+- Campo `avance` al abrir y al consultar una práctica: el estado de cada módulo de la metodología y de sus signos.
+- Los intentos de reconocimiento exigen que el signo esperado y el elegido se hayan presentado, con cuatro letras presentadas como mínimo (RN-33). Si no, responden `422`.
 - `POST /v1/sesiones-practica/{id}/intentos`: guarda cada respuesta que el sitio ya evaluó, una por petición (RF-23, RN-54). Admite escritura y reconocimiento de signos, e identificación y dictado de puntos. Reenviar la misma responde `200` y no la duplica; el mismo `id` con otros datos responde `409`. Solo la usa quien abrió la práctica.
 - La API comprueba que el módulo tenga el signo, que sus puntos sean los del catálogo y que el resultado corresponda a la respuesta (RN-53, ADR-0006). Si algo no coincide, responde `422` con el dato en `errores`, y los demás intentos no se afectan.
 - Un intento cuenta como uso de la práctica en el momento en que ocurrió, según la hora del servidor (RN-47). Si llega tarde, alarga el fin estimado, sin pasar del inicio de la siguiente práctica. Si ocurrió después del fin, responde `409` con el motivo nuevo `PRACTICA_TERMINADA`. El primero en formación llena el tiempo de cierre de la sesión, si faltaba.

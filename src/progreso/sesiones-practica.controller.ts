@@ -73,6 +73,45 @@ export class PreferenciasDeLaPractica {
   anunciarPunto!: boolean;
 }
 
+export class SignoDelAvance {
+  @ApiProperty({ example: 'd', description: 'Como está en el catálogo: `d` o `punto-3`.' })
+  signo!: string;
+
+  @ApiProperty({ description: 'Ya se presentó. La lectura sigue en el primero sin presentar.' })
+  presentado!: boolean;
+
+  @ApiProperty({
+    description:
+      'Tiene un acierto al escribirlo o, si es un punto, al marcarlo dictado. La escritura sigue en el primero ' +
+      'sin acierto.',
+  })
+  acertado!: boolean;
+}
+
+export class ModuloDelAvance {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ example: 'M1' })
+  codigo!: string;
+
+  @ApiProperty({ example: 'Serie 1' })
+  nombre!: string;
+
+  @ApiProperty({ description: 'Ya se presentaron todos sus signos.' })
+  lecturaCompleta!: boolean;
+
+  @ApiProperty({
+    description:
+      'Con la lectura completa y un acierto en cada signo. El módulo 0, solo con los seis puntos dictados. El ' +
+      'repaso no lo cambia.',
+  })
+  aprobado!: boolean;
+
+  @ApiProperty({ type: [SignoDelAvance], description: 'En el orden en que se enseñan.' })
+  signos!: SignoDelAvance[];
+}
+
 export class PracticaAbierta {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -113,6 +152,13 @@ export class PracticaAbierta {
     description: 'La cerraron, la abrieron en otro lugar o pasó una hora sin actividad.',
   })
   terminada!: boolean;
+
+  @ApiProperty({
+    type: [ModuloDelAvance],
+    description:
+      'El avance del estudiante hoy, en los módulos de la metodología, en orden. Reúne todas sus prácticas.',
+  })
+  avance!: ModuloDelAvance[];
 }
 
 /** Sesiones guiadas. La finalidad decide si quien es tutor y administrador actúa como uno o como otro. */

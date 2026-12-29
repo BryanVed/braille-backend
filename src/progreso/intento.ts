@@ -4,9 +4,9 @@ import { z } from 'zod';
 const MAXIMO_DE_MS = 2_147_483_647;
 
 const mascara = z.int().min(1).max(63);
-const milisegundos = z.int().min(0).max(MAXIMO_DE_MS);
+export const milisegundos = z.int().min(0).max(MAXIMO_DE_MS);
 /** Un signo del catálogo. No admite caracteres de control, que la base rechaza. */
-const signo = z.string().regex(/^\P{C}{1,10}$/u);
+export const signo = z.string().regex(/^\P{C}{1,10}$/u);
 
 const comunes = {
   id: z.uuid().toLowerCase().meta({

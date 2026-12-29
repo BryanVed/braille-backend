@@ -28,6 +28,7 @@ import {
   type PreferenciasDePractica,
 } from '../identidad/identidad.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { avanceDe, type AvanceDeModulo } from './avance.js';
 import { CodigosDeSesion } from './codigos-de-sesion.js';
 
 export const MINUTO = 60_000;
@@ -147,6 +148,7 @@ export interface Practica {
   inicio: Date;
   transcurridoMs: number;
   terminada: boolean;
+  avance: AvanceDeModulo[];
 }
 
 /**
@@ -488,6 +490,8 @@ export class SesionesPracticaService {
       inicio: fechaInicio,
       transcurridoMs: (fin ?? ahora).getTime() - fechaInicio.getTime(),
       terminada: fin !== undefined,
+      // El de hoy, aunque la práctica haya terminado.
+      avance: await avanceDe(tx, this.contenidos, id, metodologiaId),
     };
   }
 
