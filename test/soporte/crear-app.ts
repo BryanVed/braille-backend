@@ -52,6 +52,7 @@ export async function crearApp({
     $transaction: (trabajo: (tx: unknown) => Promise<unknown>) => trabajo(simulada),
     $disconnect: () => Promise.resolve(),
     usuario: { findUnique: responder('usuario', null) },
+    sesionPractica: { findFirst: responder('sesionPractica', null) },
     tokenRecuperacion: { findUnique: responder('tokenRecuperacion', null) },
     sesionAcceso: {
       findUnique: responder('findUnique', null),

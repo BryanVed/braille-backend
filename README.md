@@ -36,7 +36,7 @@ braille-backend/
 │  ├─ identidad/              Entrada, recuperación, cuentas, sesiones, roles, límites y primer administrador
 │  ├─ contenidos/             Metodología predeterminada
 │  ├─ grupos/                 Estudiantes y grupos de cada tutor
-│  ├─ progreso/               Sesiones de práctica
+│  ├─ progreso/               Sesiones de práctica y sus intentos
 │  ├─ carga-inicial/          Roles, metodología por series, módulos y signos
 │  ├─ cargar-datos.ts         Comando de la carga inicial
 │  ├─ salud/                  GET /v1/salud
@@ -204,6 +204,33 @@ administrador abre sesiones de prueba, solo con una cuenta de prueba.
 - **Ajustes:** el tiempo de cierre queda también en el perfil del estudiante. El modo de narración cambia solo en
   esa sesión.
 
+## Intentos
+
+`POST /v1/sesiones-practica/{id}/intentos` guarda una respuesta que el sitio ya evaluó (RF-23). Recibe una por
+petición. Solo la usa quien abrió la práctica. Cada actividad lleva solo sus datos: ver `DatosDelIntento` en
+`openapi.json`.
+
+| Respuesta                       | Qué significa                                      | Qué hace el sitio                            |
+| ------------------------------- | -------------------------------------------------- | -------------------------------------------- |
+| `201` o `200`                   | Quedó guardado, o ya lo estaba                     | Lo quita de su cola                          |
+| `400`, `422` o `409` sin motivo | Está mal formado, no coincide o su `id` ya se usó  | Lo descarta y sigue con los demás            |
+| `409` con `PRACTICA_TERMINADA`  | Se respondió después del fin de la práctica        | Avisa a la persona. No lo reenvía            |
+| `401`                           | La sesión de acceso venció                         | Lo conserva: vale al entrar la misma persona |
+| `404`                           | La práctica ya no está disponible para esa persona | Avisa y no insiste                           |
+
+- **Una sola cola, en orden.** Si la respuesta del minuto 70 llega antes que la del 40, puede parecer que pasó una
+  hora sin uso, y se pierde.
+- **La hora es la del servidor:** `desdeInicioMs` se mide desde el inicio de la práctica, a partir de
+  `transcurridoMs`. No se usa el reloj del computador.
+- **Una respuesta que llega tarde vale** si ocurrió antes del fin, con un minuto de margen. Si el fin es estimado,
+  avanza hasta ella, pero nunca pasa del inicio de la siguiente práctica del estudiante. El fin que puso una
+  persona no se mueve.
+- **La API comprueba lo que recibe:** que el módulo tenga ese signo, que los puntos sean los del catálogo y que el
+  resultado corresponda a la respuesta.
+- **El tiempo de cierre** del primer intento en formación queda en la sesión, si faltaba. No cambia el perfil.
+- **Límite aceptado:** si se cierra una práctica que ya llevaba una hora sin actividad, el fin queda como estimado
+  y no se guarda a qué hora se pidió el cierre.
+
 ## Estudiantes menores de 18 años
 
 La cuenta pasa por tres pasos (RF-27, RF-51). Antes de la autorización del acudiente, la base no guarda
@@ -271,8 +298,8 @@ ningún dato del menor.
   `src/arquitectura.spec.ts`.
 - **Errores:** siempre Problem Details. Los mensajes se escriben pensando en que un lector de
   pantalla los leerá tal cual.
-- **Sincronización idempotente:** el `id` de cada intento lo genera el cliente (UUID) y la API hace
-  _upsert_; reenviar un intento después de perder la red no lo duplica.
+- **Sincronización idempotente:** el `id` de cada intento lo genera el cliente (UUID). Reenviar un intento
+  después de perder la red no lo duplica ni lo cambia.
 - **Privacidad:** datos mínimos (sin documento de identidad), seudónimos en los reportes de
   investigación y consentimiento informado (Ley 1581 de 2012).
 - Ramas cortas, _Conventional Commits_ y PR con el CI en verde. La revisión del otro integrante es opcional.
@@ -306,5 +333,6 @@ ningún dato del menor.
 - [ ] Módulo `grupos`: metodología y módulos asignados (RF-32a, RF-32b).
 - [x] Módulo `progreso`: sesión guiada ordinaria (RF-45, RF-39a).
 - [x] Módulo `progreso`: sesiones de prueba, desconexiones y ajustes durante la práctica (RF-39a).
-- [ ] Módulo `progreso`: intentos con reenvío seguro (RF-23), repeticiones (RF-39b) y metas (RF-42).
+- [x] Módulo `progreso`: intentos con reenvío seguro (RF-23).
+- [ ] Módulo `progreso`: signos presentados, progreso y avance (RF-23, RF-44), repeticiones (RF-39b) y metas (RF-42).
 - [ ] Módulo `reportes`: panel del tutor (RF-33) y exportaciones (RF-25, RF-28).

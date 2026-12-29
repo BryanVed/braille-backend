@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ConflictoConMotivo, type MotivoDeConflicto } from './conflicto.js';
+import { DatosIncoherentes } from './datos-incoherentes.js';
 import { LimiteAlcanzado } from './limite.js';
 import { EntradaInvalida, type ErrorDeCampo } from './validacion.pipe.js';
 
@@ -18,7 +19,7 @@ export interface ProblemDetails {
   status: number;
   detail?: string;
   instance?: string;
-  /** Lista de errores de validación, cuando los hay. */
+  /** Los datos que no son válidos o que no coinciden con los del sistema, cuando los hay. */
   errores?: ErrorDeCampo[];
   /** Solo en los conflictos que el sitio trata distinto. */
   motivo?: MotivoDeConflicto;
@@ -82,6 +83,7 @@ export function responderError(
       typeof contenido === 'string' ? contenido : (contenido as { message?: unknown }).message;
     if (typeof mensaje === 'string') cuerpo.detail = traducir(mensaje, solicitud);
   }
+  if (excepcion instanceof DatosIncoherentes) cuerpo.errores = excepcion.errores;
   if (excepcion instanceof ConflictoConMotivo) cuerpo.motivo = excepcion.motivo;
   if (excepcion instanceof LimiteAlcanzado)
     void respuesta.header('retry-after', String(excepcion.segundos));

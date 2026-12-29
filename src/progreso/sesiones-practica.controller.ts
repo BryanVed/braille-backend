@@ -3,16 +3,11 @@ import {
   Controller,
   Get,
   HttpCode,
-  Injectable,
   Param,
   Patch,
   Post,
   UseInterceptors,
-  type CallHandler,
-  type ExecutionContext,
-  type NestInterceptor,
 } from '@nestjs/common';
-import { HttpAdapterHost, type AbstractHttpAdapter } from '@nestjs/core';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -25,9 +20,8 @@ import {
   ApiProperty,
   ApiTags,
 } from '@nestjs/swagger';
-import { map } from 'rxjs';
 import { Roles, SesionActual, SinActividad, type SesionVigente } from '../comun/acceso.js';
-import { MOTIVOS_DE_CONFLICTO } from '../comun/conflicto.js';
+import { EstadoDeCreacion } from './estado-de-creacion.js';
 import {
   campoPracticaId,
   esquemaAjustes,
@@ -39,11 +33,11 @@ import {
   type TotalDeDesconexiones,
 } from './sesiones-practica.service.js';
 
-const SIN_ROL =
+export const SIN_ROL =
   'La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado ' +
   '(Problem Details).';
 const ID_INVALIDO = 'El identificador no es válido (Problem Details).';
-const SIN_PRACTICA =
+export const SIN_PRACTICA =
   'No hay una práctica con ese identificador. La respuesta es la misma si la abrió otra persona, si el ' +
   'estudiante ya no es del tutor o si quien abrió una prueba ya no es administrador (Problem Details).';
 const TERMINADA =
@@ -121,25 +115,6 @@ export class PracticaAbierta {
   terminada!: boolean;
 }
 
-/** Responde `201` si la sesión es nueva y `200` si la petición era una repetición. */
-@Injectable()
-export class EstadoDeApertura implements NestInterceptor {
-  constructor(private readonly host: HttpAdapterHost<AbstractHttpAdapter>) {}
-
-  intercept(
-    contexto: ExecutionContext,
-    siguiente: CallHandler<{ esNueva: boolean; practica: PracticaAbierta }>,
-  ) {
-    const respuesta = contexto.switchToHttp().getResponse<object>();
-    return siguiente.handle().pipe(
-      map(({ esNueva, practica }) => {
-        if (!esNueva) this.host.httpAdapter.status(respuesta, 200);
-        return practica;
-      }),
-    );
-  }
-}
-
 /** Sesiones guiadas. La finalidad decide si quien es tutor y administrador actúa como uno o como otro. */
 @ApiTags('sesiones-practica')
 @Controller('sesiones-practica')
@@ -148,7 +123,7 @@ export class SesionesPracticaController {
 
   @Post()
   @Roles('TUTOR', 'ADMINISTRADOR')
-  @UseInterceptors(EstadoDeApertura)
+  @UseInterceptors(EstadoDeCreacion)
   @ApiOperation({
     summary: 'Abre la práctica de un estudiante del tutor o de una cuenta de prueba',
     description:
@@ -198,7 +173,7 @@ export class SesionesPracticaController {
             instance: { type: 'string' },
             motivo: {
               type: 'string',
-              enum: [...MOTIVOS_DE_CONFLICTO],
+              enum: ['ELEGIR_GRUPO', 'PRACTICA_ABIERTA'],
               description: 'Solo si la persona puede resolverlo con otra respuesta.',
             },
           },
@@ -206,11 +181,12 @@ export class SesionesPracticaController {
       },
     },
   })
-  abrir(
+  async abrir(
     @Body({ schema: esquemaApertura }) datos: DatosDeApertura,
     @SesionActual() sesion: SesionVigente,
-  ) {
-    return this.practicas.abrir(datos, sesion);
+  ): Promise<PracticaAbierta & { esNueva: boolean }> {
+    const { esNueva, practica } = await this.practicas.abrir(datos, sesion);
+    return { esNueva, ...practica };
   }
 
   @Get(':id')

@@ -30,7 +30,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   RF-08 (series) y de la tabla del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29,
   la carga inicial de RF-08, RF-56, sin servicio de correo real, RF-27, de RF-51, el registro de
   la autorización del titular y del acudiente, RF-31, sin el panel, y de RF-45 y RF-39a, la sesión
-  guiada ordinaria y la de prueba. Todo sin pantallas.
+  guiada ordinaria y la de prueba. De RF-23 está guardar intentos, sin el progreso. Todo sin pantallas.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
@@ -40,7 +40,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   errores, OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de
   datos, el módulo `contenidos` (solo la metodología predeterminada), el módulo `grupos` (estudiantes
   adultos y menores, sus tutores, su código y los grupos de cada tutor), el módulo `progreso` (la sesión
-  guiada ordinaria y la de prueba, sin intentos) y el módulo
+  guiada ordinaria y la de prueba, con sus intentos) y el módulo
   `identidad`: entrada con correo y contraseña, sesiones de acceso, control por rol, límites de
   intentos, recuperación de la contraseña, creación de tutores y administradores, y el comando del
   primer administrador. Falta el servicio de correo.
@@ -79,7 +79,8 @@ src/
 ├── contenidos/             contenidos.service.ts (servicio público): metodología predeterminada
 ├── grupos/                 grupos.service.ts y /v1/estudiantes: vínculos entre tutores y estudiantes;
 │                           grupos-de-tutor.service.ts y /v1/grupos
-├── progreso/               sesiones-practica.service.ts, codigos-de-sesion.ts y /v1/sesiones-practica
+├── progreso/               sesiones-practica.service.ts, codigos-de-sesion.ts y /v1/sesiones-practica;
+│                           intentos.service.ts, intento.ts (forma) y resultado.ts, para sus intentos
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
@@ -178,8 +179,8 @@ defecto en las demás), `PORT` (por defecto 3000) y `NODE_ENV`. Se validan en
   ejecutar `pnpm openapi:exportar` y subir el archivo en el mismo PR: el CI falla si no coincide.
 - Documentar cada endpoint con los decoradores de `@nestjs/swagger`: resumen en español y respuestas
   de error.
-- **Sincronización idempotente:** el `id` de cada intento es un UUID generado por el cliente y la
-  API hará _upsert_ (ya previsto en el modelo `Intento`; el endpoint aún no existe).
+- **Sincronización idempotente:** el `id` de cada intento es un UUID generado por el cliente. Reenviarlo
+  igual responde `200` y no cambia nada; con otro dato responde `409`. Nunca se sobrescribe.
 
 ## Errores
 
@@ -329,6 +330,9 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   Solo conoce esas dos finalidades: revisarla al agregar las autónomas (RF-30) y las de investigación.
 - **Desconexiones de una práctica:** llega el total de la sesión y queda el mayor. No es actividad: lleva
   `@SinActividad()` y no cambia `ultima_actividad_en`. Se aceptan con la práctica terminada.
+- **Intentos** (`progreso/intentos.service.ts`): el reenvío se compara antes de juzgar nada. El fin se decide con
+  el momento de la respuesta, no con el de llegada: `finDe` no sirve para eso. Un fin estimado avanza sin pasar
+  del inicio de la siguiente práctica, y `ultima_actividad_en` nunca queda después de la hora del servidor.
 - **Ajustes de una práctica:** el tiempo de cierre va a la sesión y al perfil en la misma transacción, con
   `IdentidadService.cambiarTiempoDeCierre`. El modo de narración nunca cambia el perfil.
 - **Listas de estudiantes y `GET /v1/grupos/{id}`**: todas sus consultas van en una transacción
