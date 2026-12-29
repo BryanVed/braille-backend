@@ -30,9 +30,9 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CodigosDeSesion } from './codigos-de-sesion.js';
 
-const MINUTO = 60_000;
+export const MINUTO = 60_000;
 /** Sin actividad durante este tiempo, la práctica terminó para todos. */
-const INACTIVIDAD = 60 * MINUTO;
+export const INACTIVIDAD = 60 * MINUTO;
 /** El sitio avisa cada 5 minutos. Con uno de margen, una actividad de este tiempo dice que seguía en uso. */
 const RECIENTE = 6 * MINUTO;
 /** Lo que admite la columna. */
@@ -40,6 +40,8 @@ const MAXIMO_DE_DESCONEXIONES = 32_767;
 
 const NO_SE_ABRIO =
   'No se pudo abrir la práctica. Vuelva a la lista de estudiantes e inténtelo otra vez.';
+export const PRACTICA_TERMINADA =
+  'Esta práctica ya terminó. Vuelva a la lista de estudiantes y abra una práctica nueva.';
 const NO_DISPONIBLE = 'Esta práctica ya no está disponible. Vuelva a la lista de estudiantes.';
 const NO_PUEDE_ACOMPANAR =
   'Esa persona no puede acompañar la práctica. Elija a un tutor de la lista.';
@@ -407,7 +409,7 @@ export class SesionesPracticaService {
   }
 
   /** La práctica que abrió esta persona, si todavía puede seguir en ella. Bloquea las dos cuentas. */
-  private async bloquearLaQueAtiende(
+  async bloquearLaQueAtiende(
     tx: Prisma.TransactionClient,
     id: string,
     personaId: string,
@@ -496,7 +498,7 @@ export class SesionesPracticaService {
 }
 
 /** Cuándo terminó, o nada si sigue. Sin un cierre, termina en su última actividad al cumplirse una hora. */
-function finDe(
+export function finDe(
   { fechaFin, ultimaActividadEn }: Pick<SesionPractica, 'fechaFin' | 'ultimaActividadEn'>,
   ahora: Date,
 ): Date | undefined {
@@ -508,9 +510,7 @@ function finDe(
 
 function exigirQueSiga(practica: SesionPractica, ahora: Date): void {
   if (finDe(practica, ahora)) {
-    throw new ConflictException(
-      'Esta práctica ya terminó. Vuelva a la lista de estudiantes y abra una práctica nueva.',
-    );
+    throw new ConflictException(PRACTICA_TERMINADA);
   }
 }
 

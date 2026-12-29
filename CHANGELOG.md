@@ -7,6 +7,9 @@ Cada `release/*` mueve lo de "Sin publicar" a su versión.
 
 ### Agregado
 
+- `POST /v1/sesiones-practica/{id}/intentos`: guarda cada respuesta que el sitio ya evaluó, una por petición (RF-23, RN-54). Admite escritura y reconocimiento de signos, e identificación y dictado de puntos. Reenviar la misma responde `200` y no la duplica; el mismo `id` con otros datos responde `409`. Solo la usa quien abrió la práctica.
+- La API comprueba que el módulo tenga el signo, que sus puntos sean los del catálogo y que el resultado corresponda a la respuesta (RN-53, ADR-0006). Si algo no coincide, responde `422` con el dato en `errores`, y los demás intentos no se afectan.
+- Un intento cuenta como uso de la práctica en el momento en que ocurrió, según la hora del servidor (RN-47). Si llega tarde, alarga el fin estimado, sin pasar del inicio de la siguiente práctica. Si ocurrió después del fin, responde `409` con el motivo nuevo `PRACTICA_TERMINADA`. El primero en formación llena el tiempo de cierre de la sesión, si faltaba.
 - Sesiones de prueba (RF-39a, RN-41, RN-44): `POST /v1/sesiones-practica` admite `finalidad`, `ORDINARIA` o `PRUEBA`. Si falta, es ordinaria. Un administrador abre la de prueba, solo con una cuenta de prueba, sin grupo, y puede decir qué tutor acompaña con `tutorAcompananteId`. Quien tiene los dos roles actúa según la finalidad. Si pierde el rol con el que abrió la práctica y conserva el otro, solo puede cerrarla.
 - `POST /v1/sesiones-practica/{id}/desconexiones`: el sitio informa cuántas veces se desconectó el dispositivo en toda la sesión, y queda el mayor de los totales (RF-39a, RN-47). Vale también si la práctica ya terminó. No extiende la sesión de acceso.
 - `PATCH /v1/sesiones-practica/{id}`: ajusta una práctica abierta (RF-11, RN-49). El tiempo de cierre, de 1 a 30 segundos, queda en la sesión y en el perfil del estudiante, en una transacción. El modo de narración cambia solo en la sesión.

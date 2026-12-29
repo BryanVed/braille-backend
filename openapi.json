@@ -1499,6 +1499,173 @@
           "sesiones-practica"
         ]
       }
+    },
+    "/v1/sesiones-practica/{id}/intentos": {
+      "post": {
+        "description": "El sitio envía cada respuesta ya evaluada, de una en una. Si no hay conexión, la guarda y la reenvía después, en el orden en que ocurrió: el mismo `id` no se guarda dos veces. Cuenta como uso de la práctica cuando ocurrió, y extiende la sesión de acceso. También vale después del fin si ocurrió antes, con un minuto de margen. El primero en formación llena el tiempo de cierre de la sesión, si faltaba.",
+        "operationId": "IntentosController_guardar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDelIntento"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "La petición es una repetición: ya estaba guardado y no cambió nada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntentoGuardado"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "El intento quedó guardado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntentoGuardado"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta un dato, no tiene el formato esperado, no va con la actividad o se envió otro. El sitio no lo reenvía (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay una práctica con ese identificador. La respuesta es la misma si la abrió otra persona, si el estudiante ya no es del tutor o si quien abrió una prueba ya no es administrador (Problem Details)."
+          },
+          "409": {
+            "description": "No se guardó. Con `motivo`, la respuesta es de después del fin de la práctica: la cerraron, la abrieron en otro lugar o pasó una hora sin uso. Sin `motivo`, ese `id` ya tiene otros datos o es de otra práctica: el sitio lo descarta y la práctica sigue (Problem Details).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Para leerlo a la persona."
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "motivo": {
+                      "type": "string",
+                      "enum": [
+                        "PRACTICA_TERMINADA"
+                      ],
+                      "description": "Solo si la práctica ya había terminado."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No se guardó: el signo no es del módulo o de la actividad, sus puntos o el resultado no son los del sistema, o el tiempo está en el futuro. El sitio lo descarta y la práctica sigue (Problem Details).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "errores"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Para leerlo a la persona."
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "errores": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "campo",
+                          "mensaje"
+                        ],
+                        "properties": {
+                          "campo": {
+                            "type": "string"
+                          },
+                          "mensaje": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Guarda un intento de una práctica que abrió la misma persona",
+        "tags": [
+          "sesiones-practica"
+        ]
+      }
     }
   },
   "info": {
@@ -2396,6 +2563,296 @@
           "total"
         ],
         "additionalProperties": false
+      },
+      "DatosDelIntento": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/IntentoDePuntos"
+          },
+          {
+            "$ref": "#/components/schemas/IntentoDeReconocimiento"
+          },
+          {
+            "$ref": "#/components/schemas/IntentoDeEscritura"
+          }
+        ]
+      },
+      "IntentoDePuntos": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Lo genera el sitio. Reenviar el intento con el mismo no lo guarda dos veces."
+          },
+          "moduloId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "El módulo que se practica."
+          },
+          "signoEsperado": {
+            "type": "string",
+            "pattern": "^\\P{C}{1,10}$",
+            "description": "Como está en el catálogo: `d` o `punto-3`."
+          },
+          "mascaraEsperada": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 63,
+            "description": "Los puntos del signo esperado: el bit i − 1 es el punto i, como en el protocolo."
+          },
+          "desdeInicioMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Cuándo respondió, en milisegundos desde el inicio de la práctica. El sitio parte de `transcurridoMs` y no usa el reloj del computador."
+          },
+          "duracionMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Cuánto tardó en responder, desde que se dio la consigna. Repetirla no reinicia la cuenta."
+          },
+          "mascaraRespuesta": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 63,
+            "description": "Los puntos que marcó."
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "BOTONES",
+              "TECLADO"
+            ]
+          },
+          "orientacion": {
+            "type": "string",
+            "enum": [
+              "PIZARRA",
+              "DIRECTA"
+            ],
+            "description": "La que se usó. El teclado siempre va en `DIRECTA`."
+          },
+          "actividad": {
+            "type": "string",
+            "enum": [
+              "IDENTIFICACION_PUNTO",
+              "DICTADO_PUNTO"
+            ]
+          },
+          "resultado": {
+            "type": "string",
+            "enum": [
+              "ACIERTO",
+              "ERROR"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "moduloId",
+          "signoEsperado",
+          "mascaraEsperada",
+          "desdeInicioMs",
+          "duracionMs",
+          "mascaraRespuesta",
+          "origen",
+          "orientacion",
+          "actividad",
+          "resultado"
+        ],
+        "additionalProperties": false
+      },
+      "IntentoDeReconocimiento": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Lo genera el sitio. Reenviar el intento con el mismo no lo guarda dos veces."
+          },
+          "moduloId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "El módulo que se practica."
+          },
+          "signoEsperado": {
+            "type": "string",
+            "pattern": "^\\P{C}{1,10}$",
+            "description": "Como está en el catálogo: `d` o `punto-3`."
+          },
+          "mascaraEsperada": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 63,
+            "description": "Los puntos del signo esperado: el bit i − 1 es el punto i, como en el protocolo."
+          },
+          "desdeInicioMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Cuándo respondió, en milisegundos desde el inicio de la práctica. El sitio parte de `transcurridoMs` y no usa el reloj del computador."
+          },
+          "duracionMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Cuánto tardó en responder, desde que se dio la consigna. Repetirla no reinicia la cuenta."
+          },
+          "actividad": {
+            "type": "string",
+            "enum": [
+              "RECONOCIMIENTO_SIGNO"
+            ]
+          },
+          "signoElegido": {
+            "type": "string",
+            "pattern": "^\\P{C}{1,10}$",
+            "description": "El que eligió, como está en el catálogo."
+          },
+          "resultado": {
+            "type": "string",
+            "enum": [
+              "ACIERTO",
+              "ERROR"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "moduloId",
+          "signoEsperado",
+          "mascaraEsperada",
+          "desdeInicioMs",
+          "duracionMs",
+          "actividad",
+          "signoElegido",
+          "resultado"
+        ],
+        "additionalProperties": false
+      },
+      "IntentoDeEscritura": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Lo genera el sitio. Reenviar el intento con el mismo no lo guarda dos veces."
+          },
+          "moduloId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "El módulo que se practica."
+          },
+          "signoEsperado": {
+            "type": "string",
+            "pattern": "^\\P{C}{1,10}$",
+            "description": "Como está en el catálogo: `d` o `punto-3`."
+          },
+          "mascaraEsperada": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 63,
+            "description": "Los puntos del signo esperado: el bit i − 1 es el punto i, como en el protocolo."
+          },
+          "desdeInicioMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Cuándo respondió, en milisegundos desde el inicio de la práctica. El sitio parte de `transcurridoMs` y no usa el reloj del computador."
+          },
+          "duracionMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Cuánto tardó en responder, desde que se dio la consigna. Repetirla no reinicia la cuenta."
+          },
+          "mascaraRespuesta": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 63,
+            "description": "Los puntos que marcó."
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "BOTONES",
+              "TECLADO"
+            ]
+          },
+          "orientacion": {
+            "type": "string",
+            "enum": [
+              "PIZARRA",
+              "DIRECTA"
+            ],
+            "description": "La que se usó. El teclado siempre va en `DIRECTA`."
+          },
+          "actividad": {
+            "type": "string",
+            "enum": [
+              "ESCRITURA_SIGNO"
+            ]
+          },
+          "resultado": {
+            "type": "string",
+            "enum": [
+              "ACIERTO",
+              "FALTANTE",
+              "SOBRANTE",
+              "ESPEJO",
+              "MIXTO"
+            ]
+          },
+          "modo": {
+            "type": "string",
+            "enum": [
+              "FORMACION",
+              "SIMULTANEO"
+            ],
+            "description": "Con los botones en `PIZARRA` solo se escribe en `FORMACION`."
+          },
+          "tiempoCierreS": {
+            "description": "El que se usó, en segundos. Obligatorio en `FORMACION`; no va en `SIMULTANEO`.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "required": [
+          "id",
+          "moduloId",
+          "signoEsperado",
+          "mascaraEsperada",
+          "desdeInicioMs",
+          "duracionMs",
+          "mascaraRespuesta",
+          "origen",
+          "orientacion",
+          "actividad",
+          "resultado",
+          "modo"
+        ],
+        "additionalProperties": false
+      },
+      "IntentoGuardado": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ]
       }
     }
   }
