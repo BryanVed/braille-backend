@@ -73,7 +73,9 @@ describe('Intentos con PostgreSQL (RF-23, RF-29)', () => {
     const secretos = vi.mocked(codigos.generar).mock.results.map(({ value }) => String(value));
     vi.restoreAllMocks();
     // Caso 382.
-    for (const dato of [NOMBRE, ...secretos]) expect(registro.join('\n')).not.toContain(dato);
+    const respuestas = ['ACIERTO', 'ESCRITURA_SIGNO', 'mascaraRespuesta', 'mascara_respuesta'];
+    for (const dato of [NOMBRE, ...secretos, ...respuestas])
+      expect(registro.join('\n')).not.toContain(dato);
   });
 
   async function guardarPersona(
@@ -755,6 +757,22 @@ describe('Intentos con PostgreSQL (RF-23, RF-29)', () => {
       expect(await intentosDe(practica)).toEqual([]);
     });
 
+    it('casos 369 y 410: el margen es de un minuto exacto', async () => {
+      const ahora = new Date();
+      vi.useFakeTimers({ toFake: ['Date'], now: ahora });
+      try {
+        const practica = await abierta();
+
+        const justo = await enviar(practica, escritura({ desdeInicioMs: MINUTO }));
+        const unPocoMas = await enviar(practica, escritura({ desdeInicioMs: MINUTO + 1 }));
+
+        expect([justo.statusCode, unPocoMas.statusCode]).toEqual([201, 422]);
+        expect((await guardada(practica)).ultimaActividadEn).toEqual(ahora);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('caso 369: con un fin estimado reciente tampoco se guarda', async () => {
       const practica = await abierta();
       const en = await fijar(practica, { ultima: 179, fin: 179, estimado: true });
@@ -1059,7 +1077,8 @@ describe('Intentos con PostgreSQL (RF-23, RF-29)', () => {
         trabajo: (tx: Tx) => Promise<unknown>,
         opciones?: object,
       ) => Promise<unknown>;
-      const fallar = () => Promise.reject(new Error(`Falla ficticia de ${NOMBRE}`));
+      const fallar = () =>
+        Promise.reject(new Error(`Falla ficticia de ${NOMBRE}: ESCRITURA_SIGNO, ACIERTO`));
       const conFalla = (tx: Tx) =>
         new Proxy(tx, {
           get: (cliente, nombre) =>
