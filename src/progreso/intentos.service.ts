@@ -1,24 +1,16 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { ConflictoConMotivo } from '../comun/conflicto.js';
-import { DatosIncoherentes } from '../comun/datos-incoherentes.js';
 import { esDatoRepetido } from '../comun/dato-repetido.js';
 import { ContenidosService, type Signo } from '../contenidos/contenidos.service.js';
-import type { Prisma, SesionPractica } from '../generated/prisma/client.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { anotarAcierto, cuentaParaEscritura, elegibles } from './avance.js';
 import type { DatosDelIntento } from './intento.js';
 import { resultadoDeEscritura, resultadoDePuntos } from './resultado.js';
-import {
-  finDe,
-  INACTIVIDAD,
-  MINUTO,
-  PRACTICA_TERMINADA,
-  SesionesPracticaService,
-} from './sesiones-practica.service.js';
+import { SesionesPracticaService } from './sesiones-practica.service.js';
+import { contarComoUso, incoherente, momentoDe, NO_SE_GUARDO, signoDeOtroModulo } from './uso.js';
 
-/** Cuánto puede pasarse un intento del fin de la práctica o de la hora del servidor. */
-const MARGEN = MINUTO;
-/** La persona no lo puede corregir: el sitio lo descarta y la práctica sigue. */
-const NO_SE_GUARDO = 'No se pudo guardar una respuesta. Puede seguir practicando.';
+/** Con menos signos presentados no hay reconocimiento (RN-33). */
+const MINIMO_PARA_RECONOCER = 4;
 
 /**
  * Los intentos de una práctica (RF-23). El sitio ya los evaluó; aquí se comprueba que coincidan con el catálogo
@@ -73,62 +65,50 @@ export class IntentosService {
       throw new ConflictException(NO_SE_GUARDO);
     }
 
-    const realizadoEn = new Date(practica.fechaInicio.getTime() + datos.desdeInicioMs);
-    const tope = await this.topeDe(tx, practica);
-    exigirQueCupiera(practica, realizadoEn, tope, ahora);
-    const enElModulo =
-      esperado !== undefined && (await this.contenidos.ensena(tx, datos.moduloId, esperado.id));
-    if (!enElModulo)
-      throw incoherente('signoEsperado', 'Este signo no es del módulo que se practica.');
+    const { realizadoEn, uso } = await momentoDe(tx, practica, datos.desdeInicioMs, ahora);
+    const modulo = await this.contenidos.modulo(tx, datos.moduloId);
+    if (!modulo || !esperado || !modulo.signos.some(({ id }) => id === esperado.id))
+      throw signoDeOtroModulo('signoEsperado');
     exigirCoherencia(datos, esperado, elegido);
+    const { estudianteId } = practica;
+    if (elegido) await this.exigirPresentados(tx, estudianteId, modulo.id, esperado, elegido);
 
     await tx.intento.create({
       data: {
         ...columnas,
         id: datos.id,
-        estudianteId: practica.estudianteId,
+        estudianteId,
         simboloEsperadoId: esperado.id,
         realizadoEn,
         recibidoEn: ahora,
       },
     });
-    await this.contarComoUso(tx, practica, datos, menor(realizadoEn, ahora, tope));
+    if (cuentaParaEscritura(datos.actividad, datos.resultado))
+      await anotarAcierto(tx, modulo, esperado.id, estudianteId, ahora);
+    await contarComoUso(tx, practica, uso);
+    // El primero en formación llena el tiempo de cierre de la sesión, si faltaba. El perfil lo cambia el tutor.
+    if (practica.tiempoCierreS === null && 'tiempoCierreS' in datos)
+      await tx.sesionPractica.update({
+        where: { id: practicaId },
+        data: { tiempoCierreS: datos.tiempoCierreS },
+      });
     return true;
   }
 
-  /** Hasta cuándo pudo haber intentos: el cierre de la persona o el inicio de la siguiente práctica. */
-  private async topeDe(
+  /** El sitio solo ofrece signos presentados y envía las presentaciones antes: en el uso normal no pasa. */
+  private async exigirPresentados(
     tx: Prisma.TransactionClient,
-    { estudianteId, fechaInicio, fechaFin, finEstimado }: SesionPractica,
-  ): Promise<Date | undefined> {
-    if (fechaFin && !finEstimado) return fechaFin;
-    const siguiente = await tx.sesionPractica.findFirst({
-      where: { estudianteId, fechaInicio: { gt: fechaInicio } },
-      orderBy: { fechaInicio: 'asc' },
-      select: { fechaInicio: true },
-    });
-    return siguiente?.fechaInicio;
-  }
-
-  /**
-   * Un fin estimado avanza hasta el último intento; el que puso una persona no se mueve. El tiempo de cierre
-   * solo llena el de la sesión si faltaba, y no toca el perfil: ese lo cambia el tutor.
-   */
-  private async contarComoUso(
-    tx: Prisma.TransactionClient,
-    { id, ultimaActividadEn, fechaFin, finEstimado, tiempoCierreS }: SesionPractica,
-    datos: DatosDelIntento,
-    uso: Date,
+    estudianteId: string,
+    moduloId: string,
+    esperado: Signo,
+    elegido: Signo,
   ): Promise<void> {
-    await tx.sesionPractica.update({
-      where: { id },
-      data: {
-        ultimaActividadEn: mayor(ultimaActividadEn, uso),
-        ...(fechaFin && finEstimado && { fechaFin: mayor(fechaFin, uso) }),
-        ...(tiempoCierreS === null &&
-          'tiempoCierreS' in datos && { tiempoCierreS: datos.tiempoCierreS }),
-      },
-    });
+    const presentados = await elegibles(tx, this.contenidos, estudianteId, moduloId);
+    const falta = (campo: string) =>
+      incoherente(campo, 'Para reconocer signos, primero hay que presentarlos.');
+    if (presentados.size < MINIMO_PARA_RECONOCER || !presentados.has(esperado.id))
+      throw falta('signoEsperado');
+    if (!presentados.has(elegido.id)) throw falta('signoElegido');
   }
 }
 
@@ -159,26 +139,6 @@ function columnasDe(
   };
 }
 
-/**
- * Rechaza un intento de después del fin (409) o del futuro (422). La hora sin uso se cuenta hasta el momento del
- * intento: la cola puede llegar tarde.
- */
-function exigirQueCupiera(
-  practica: SesionPractica,
-  realizadoEn: Date,
-  tope: Date | undefined,
-  ahora: Date,
-): void {
-  const realizado = realizadoEn.getTime();
-  const esFuturo = realizado > ahora.getTime() + MARGEN;
-  const trasUnaHoraSinUso = realizado - practica.ultimaActividadEn.getTime() >= INACTIVIDAD;
-  // En una práctica que sigue, una hora de más en el futuro es un tiempo mal calculado, no una pausa.
-  const terminoSola = trasUnaHoraSinUso && !(esFuturo && !finDe(practica, ahora));
-  if ((tope && realizado > tope.getTime() + MARGEN) || terminoSola)
-    throw new ConflictoConMotivo('PRACTICA_TERMINADA', PRACTICA_TERMINADA);
-  if (esFuturo) throw incoherente('desdeInicioMs', 'El tiempo de la respuesta no es válido.');
-}
-
 /** El signo, sus puntos y el resultado deben ser los del sistema (ADR-0006, RN-53). */
 function exigirCoherencia(
   datos: DatosDelIntento,
@@ -195,7 +155,7 @@ function exigirCoherencia(
       'Los puntos de este signo no coinciden con los del sistema.',
     );
   if (datos.actividad === 'RECONOCIMIENTO_SIGNO' && (!elegido || elegido.esPunto))
-    throw incoherente('signoElegido', 'Para reconocer signos, primero hay que presentarlos.');
+    throw incoherente('signoElegido', 'La opción que eligió no corresponde a un signo.');
   if (datos.resultado !== resultadoDe(datos, esperado, elegido))
     throw incoherente('resultado', 'El resultado no coincide con la respuesta.');
 }
@@ -210,13 +170,3 @@ function resultadoDe(datos: DatosDelIntento, esperado: Signo, elegido: Signo | u
       return resultadoDePuntos(esperado.mascara, datos.mascaraRespuesta);
   }
 }
-
-function incoherente(campo: string, mensaje: string): DatosIncoherentes {
-  return new DatosIncoherentes(NO_SE_GUARDO, [{ campo, mensaje }]);
-}
-
-const mayor = (una: Date, otra: Date) => (una > otra ? una : otra);
-const menor = (una: Date, otra: Date, tope: Date | undefined) => {
-  const primera = una < otra ? una : otra;
-  return tope && tope < primera ? tope : primera;
-};

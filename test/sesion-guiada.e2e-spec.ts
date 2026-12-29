@@ -344,6 +344,7 @@ describe('Sesión guiada (RF-45, RF-39a, RF-29)', () => {
       'inicio',
       'transcurridoMs',
       'terminada',
+      'avance',
     ]);
     expect(schemas.PracticaAbierta.required).not.toContain('grupo');
     expect(schemas.DatosDeApertura).toMatchObject({

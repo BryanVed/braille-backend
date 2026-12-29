@@ -68,6 +68,7 @@ describe('Intentos con PostgreSQL (RF-23, RF-29)', () => {
     deTutor = await entrar(tutor);
     deOtroTutor = await entrar(otroTutor);
     await vincular();
+    await darPorPresentadas('a', 'd', 'f', 'g');
   });
   afterEach(() => {
     const secretos = vi.mocked(codigos.generar).mock.results.map(({ value }) => String(value));
@@ -105,6 +106,20 @@ describe('Intentos con PostgreSQL (RF-23, RF-29)', () => {
     db.vinculoTutorEstudiante.create({
       data: { tutorId, estudianteId, fechaAsignacion: HACE_MUCHO },
     });
+  /** Letras del módulo 1 que el estudiante ya conoce: sin ellas no hay reconocimiento (caso 345). */
+  async function darPorPresentadas(...letras: string[]) {
+    const signos = await db.simboloBraille.findMany({ where: { caracter: { in: letras } } });
+    await db.progresoSignoModulo.createMany({
+      data: signos.map(({ id }) => ({
+        usuarioId: estudiante,
+        moduloId: modulos.M1!,
+        simboloId: id,
+        presentado: true,
+        primeraPresentacionEn: HACE_MUCHO,
+        actualizadoEn: HACE_MUCHO,
+      })),
+    });
+  }
   const quitarVinculo = () =>
     db.vinculoTutorEstudiante.updateMany({
       where: { estudianteId: estudiante, tutorId: tutor },
@@ -393,7 +408,7 @@ describe('Intentos con PostgreSQL (RF-23, RF-29)', () => {
     const OTRA_ACTIVIDAD = 'Este signo no corresponde a la actividad.';
     const OTROS_PUNTOS = 'Los puntos de este signo no coinciden con los del sistema.';
     const OTRO_RESULTADO = 'El resultado no coincide con la respuesta.';
-    const SIN_PRESENTAR = 'Para reconocer signos, primero hay que presentarlos.';
+    const NO_ES_UN_SIGNO = 'La opción que eligió no corresponde a un signo.';
 
     it.each<[string, () => object, string, string]>([
       [
@@ -463,7 +478,7 @@ describe('Intentos con PostgreSQL (RF-23, RF-29)', () => {
         `344: se eligió ${signoElegido}`,
         () => reconocimiento({ signoElegido, resultado: 'ERROR' }),
         'signoElegido',
-        SIN_PRESENTAR,
+        NO_ES_UN_SIGNO,
       ]),
     ])('caso %s: 422 y no guarda nada', async (_caso, datos, campo, mensaje) => {
       const practica = await abierta();

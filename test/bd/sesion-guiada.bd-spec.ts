@@ -257,6 +257,8 @@ describe('Sesión guiada con PostgreSQL (RF-45, RF-39a, RF-29)', () => {
         desconexiones: 0,
         inicio: fechaInicio.toISOString(),
         terminada: false,
+        // Su contenido se prueba en `avance.bd-spec.ts`.
+        avance: expect.any(Array),
       });
       expect(transcurridoMs).toBeGreaterThanOrEqual(0);
       expect(transcurridoMs).toBeLessThan(MINUTO);

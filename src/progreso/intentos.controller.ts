@@ -13,6 +13,7 @@ import {
 } from '@nestjs/swagger';
 import { Roles, SesionActual, type SesionVigente } from '../comun/acceso.js';
 import { EstadoDeCreacion } from './estado-de-creacion.js';
+import { CONTENIDO_DEL_CONFLICTO, CONTENIDO_INCOHERENTE } from './problemas.js';
 import { esquemaIntento, type DatosDelIntento } from './intento.js';
 import { IntentosService } from './intentos.service.js';
 import { SIN_PRACTICA, SIN_ROL } from './sesiones-practica.controller.js';
@@ -22,15 +23,6 @@ export class IntentoGuardado {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 }
-
-const PROBLEMA = {
-  type: { type: 'string', example: 'about:blank' },
-  title: { type: 'string' },
-  status: { type: 'integer' },
-  detail: { type: 'string', description: 'Para leerlo a la persona.' },
-  instance: { type: 'string' },
-};
-const OBLIGATORIOS = ['type', 'title', 'status', 'detail'];
 
 /** Los intentos de una práctica guiada. Los de la práctica autónoma llegan con RF-30. */
 @ApiTags('sesiones-practica')
@@ -47,7 +39,8 @@ export class IntentosController {
       'El sitio envía cada respuesta ya evaluada, de una en una. Si no hay conexión, la guarda y la reenvía ' +
       'después, en el orden en que ocurrió: el mismo `id` no se guarda dos veces. Cuenta como uso de la práctica ' +
       'cuando ocurrió, y extiende la sesión de acceso. También vale después del fin si ocurrió antes, con un ' +
-      'minuto de margen. El primero en formación llena el tiempo de cierre de la sesión, si faltaba.',
+      'minuto de margen. El primero en formación llena el tiempo de cierre de la sesión, si faltaba. Un ' +
+      'acierto al escribir una letra o al marcar un punto dictado cambia también el avance.',
   })
   @ApiCreatedResponse({ type: IntentoGuardado, description: 'El intento quedó guardado.' })
   @ApiOkResponse({
@@ -66,46 +59,14 @@ export class IntentosController {
       'No se guardó. Con `motivo`, la respuesta es de después del fin de la práctica: la cerraron, la abrieron ' +
       'en otro lugar o pasó una hora sin uso. Sin `motivo`, ese `id` ya tiene otros datos o es de otra práctica: ' +
       'el sitio lo descarta y la práctica sigue (Problem Details).',
-    content: {
-      'application/problem+json': {
-        schema: {
-          type: 'object',
-          required: OBLIGATORIOS,
-          properties: {
-            ...PROBLEMA,
-            motivo: {
-              type: 'string',
-              enum: ['PRACTICA_TERMINADA'],
-              description: 'Solo si la práctica ya había terminado.',
-            },
-          },
-        },
-      },
-    },
+    content: CONTENIDO_DEL_CONFLICTO,
   })
   @ApiUnprocessableEntityResponse({
     description:
       'No se guardó: el signo no es del módulo o de la actividad, sus puntos o el resultado no son los del ' +
-      'sistema, o el tiempo está en el futuro. El sitio lo descarta y la práctica sigue (Problem Details).',
-    content: {
-      'application/problem+json': {
-        schema: {
-          type: 'object',
-          required: [...OBLIGATORIOS, 'errores'],
-          properties: {
-            ...PROBLEMA,
-            errores: {
-              type: 'array',
-              items: {
-                type: 'object',
-                required: ['campo', 'mensaje'],
-                properties: { campo: { type: 'string' }, mensaje: { type: 'string' } },
-              },
-            },
-          },
-        },
-      },
-    },
+      'sistema, el tiempo está en el futuro o un reconocimiento usa signos sin presentar o hay menos de cuatro. ' +
+      'El sitio lo descarta y la práctica sigue (Problem Details).',
+    content: CONTENIDO_INCOHERENTE,
   })
   guardar(
     @Param('id', { schema: campoPracticaId }) id: string,

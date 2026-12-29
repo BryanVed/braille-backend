@@ -1502,7 +1502,7 @@
     },
     "/v1/sesiones-practica/{id}/intentos": {
       "post": {
-        "description": "El sitio envía cada respuesta ya evaluada, de una en una. Si no hay conexión, la guarda y la reenvía después, en el orden en que ocurrió: el mismo `id` no se guarda dos veces. Cuenta como uso de la práctica cuando ocurrió, y extiende la sesión de acceso. También vale después del fin si ocurrió antes, con un minuto de margen. El primero en formación llena el tiempo de cierre de la sesión, si faltaba.",
+        "description": "El sitio envía cada respuesta ya evaluada, de una en una. Si no hay conexión, la guarda y la reenvía después, en el orden en que ocurrió: el mismo `id` no se guarda dos veces. Cuenta como uso de la práctica cuando ocurrió, y extiende la sesión de acceso. También vale después del fin si ocurrió antes, con un minuto de margen. El primero en formación llena el tiempo de cierre de la sesión, si faltaba. Un acierto al escribir una letra o al marcar un punto dictado cambia también el avance.",
         "operationId": "IntentosController_guardar",
         "parameters": [
           {
@@ -1602,7 +1602,7 @@
             }
           },
           "422": {
-            "description": "No se guardó: el signo no es del módulo o de la actividad, sus puntos o el resultado no son los del sistema, o el tiempo está en el futuro. El sitio lo descarta y la práctica sigue (Problem Details).",
+            "description": "No se guardó: el signo no es del módulo o de la actividad, sus puntos o el resultado no son los del sistema, el tiempo está en el futuro o un reconocimiento usa signos sin presentar o hay menos de cuatro. El sitio lo descarta y la práctica sigue (Problem Details).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1662,6 +1662,156 @@
           }
         ],
         "summary": "Guarda un intento de una práctica que abrió la misma persona",
+        "tags": [
+          "sesiones-practica"
+        ]
+      }
+    },
+    "/v1/sesiones-practica/{id}/presentaciones": {
+      "post": {
+        "description": "El sitio avisa cuando el dispositivo confirmó la letra o el punto y terminó la narración. Va en la misma cola de los intentos, en orden. No se califica. Al presentar todos los signos, la lectura del módulo queda completa. Cuenta como uso de la práctica cuando ocurrió, y extiende la sesión de acceso. Repetirlo no cambia el avance.",
+        "operationId": "PresentacionesController_guardar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosDeLaPresentacion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "El signo está presentado, ahora o desde antes."
+          },
+          "400": {
+            "description": "Falta un dato, no tiene el formato esperado o se envió otro. El sitio no lo reenvía (Problem Details)."
+          },
+          "401": {
+            "description": "No hay una sesión abierta o ya venció (Problem Details)."
+          },
+          "403": {
+            "description": "La sesión no es de un tutor ni de un administrador, o la petición viene de un sitio no autorizado (Problem Details)."
+          },
+          "404": {
+            "description": "No hay una práctica con ese identificador. La respuesta es la misma si la abrió otra persona, si el estudiante ya no es del tutor o si quien abrió una prueba ya no es administrador (Problem Details)."
+          },
+          "409": {
+            "description": "No se anotó: es de después del fin de la práctica. La cerraron, la abrieron en otro lugar o pasó una hora sin uso (Problem Details).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Para leerlo a la persona."
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "motivo": {
+                      "type": "string",
+                      "enum": [
+                        "PRACTICA_TERMINADA"
+                      ],
+                      "description": "Solo si la práctica ya había terminado."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No se anotó: el signo no es del módulo o el tiempo está en el futuro. El sitio lo descarta y la práctica sigue (Problem Details).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "errores"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Para leerlo a la persona."
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "errores": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "campo",
+                          "mensaje"
+                        ],
+                        "properties": {
+                          "campo": {
+                            "type": "string"
+                          },
+                          "mensaje": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Anota que un signo ya se presentó, en una práctica que abrió la misma persona",
         "tags": [
           "sesiones-practica"
         ]
@@ -2449,6 +2599,69 @@
           "anunciarPunto"
         ]
       },
+      "SignoDelAvance": {
+        "type": "object",
+        "properties": {
+          "signo": {
+            "type": "string",
+            "example": "d",
+            "description": "Como está en el catálogo: `d` o `punto-3`."
+          },
+          "presentado": {
+            "type": "boolean",
+            "description": "Ya se presentó. La lectura sigue en el primero sin presentar."
+          },
+          "acertado": {
+            "type": "boolean",
+            "description": "Tiene un acierto al escribirlo o, si es un punto, al marcarlo dictado. La escritura sigue en el primero sin acierto."
+          }
+        },
+        "required": [
+          "signo",
+          "presentado",
+          "acertado"
+        ]
+      },
+      "ModuloDelAvance": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigo": {
+            "type": "string",
+            "example": "M1"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Serie 1"
+          },
+          "lecturaCompleta": {
+            "type": "boolean",
+            "description": "Ya se presentaron todos sus signos."
+          },
+          "aprobado": {
+            "type": "boolean",
+            "description": "Con la lectura completa y un acierto en cada signo. El módulo 0, solo con los seis puntos dictados. El repaso no lo cambia."
+          },
+          "signos": {
+            "description": "En el orden en que se enseñan.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignoDelAvance"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "lecturaCompleta",
+          "aprobado",
+          "signos"
+        ]
+      },
       "PracticaAbierta": {
         "type": "object",
         "properties": {
@@ -2513,6 +2726,13 @@
           "terminada": {
             "type": "boolean",
             "description": "La cerraron, la abrieron en otro lugar o pasó una hora sin actividad."
+          },
+          "avance": {
+            "description": "El avance del estudiante hoy, en los módulos de la metodología, en orden. Reúne todas sus prácticas.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuloDelAvance"
+            }
           }
         },
         "required": [
@@ -2525,7 +2745,8 @@
           "desconexiones",
           "inicio",
           "transcurridoMs",
-          "terminada"
+          "terminada",
+          "avance"
         ]
       },
       "AjustesDeLaPractica": {
@@ -2853,6 +3074,34 @@
         "required": [
           "id"
         ]
+      },
+      "DatosDeLaPresentacion": {
+        "type": "object",
+        "properties": {
+          "moduloId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "El módulo que se practica."
+          },
+          "signo": {
+            "type": "string",
+            "pattern": "^\\P{C}{1,10}$",
+            "description": "Como está en el catálogo: `d` o `punto-3`."
+          },
+          "desdeInicioMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Cuándo terminó de presentarse, en milisegundos desde el inicio de la práctica. Se mide como en los intentos."
+          }
+        },
+        "required": [
+          "moduloId",
+          "signo",
+          "desdeInicioMs"
+        ],
+        "additionalProperties": false
       }
     }
   }

@@ -228,8 +228,26 @@ petición. Solo la usa quien abrió la práctica. Cada actividad lleva solo sus 
 - **La API comprueba lo que recibe:** que el módulo tenga ese signo, que los puntos sean los del catálogo y que el
   resultado corresponda a la respuesta.
 - **El tiempo de cierre** del primer intento en formación queda en la sesión, si faltaba. No cambia el perfil.
+- **Reconocer un signo** exige haberlo presentado antes, con cuatro letras presentadas como mínimo (RF-48).
 - **Límite aceptado:** si se cierra una práctica que ya llevaba una hora sin actividad, el fin queda como estimado
   y no se guarda a qué hora se pidió el cierre.
+
+## Presentaciones y avance
+
+`POST /v1/sesiones-practica/{id}/presentaciones` anota que un signo se presentó (RF-48). Recibe `moduloId`, `signo`
+y `desdeInicioMs`, y responde `204`. No crea un intento. Presentar otra vez el signo cuenta como actividad, sin cambiar
+el avance. Reenviar el mismo aviso no cambia nada. Los errores son los de los intentos.
+
+- **Va en la misma cola que los intentos, antes de ellos.** Si un reconocimiento llega antes que la presentación de
+  sus signos, responde `422` y se pierde.
+- **`avance`** llega al abrir la práctica y al consultarla: por cada módulo de la metodología, en orden, sus signos
+  con `presentado` y `acertado`, y si está completa la lectura y aprobado el módulo. No cambia con cada respuesta:
+  el sitio lo actualiza mientras practica.
+- **La lectura** se completa al presentar todos los signos del módulo. **La escritura,** con un acierto en cada uno.
+  El módulo queda aprobado cuando se cumplen las dos. El módulo 0 se aprueba solo con el dictado de sus seis puntos.
+- **Un módulo aprobado no vuelve atrás,** aunque después haya errores.
+- **Los aciertos salen de los intentos guardados.** Por eso cuentan también los anteriores a esta función.
+- El progreso es del estudiante: no depende del tutor ni del grupo.
 
 ## Estudiantes menores de 18 años
 
@@ -334,5 +352,6 @@ ningún dato del menor.
 - [x] Módulo `progreso`: sesión guiada ordinaria (RF-45, RF-39a).
 - [x] Módulo `progreso`: sesiones de prueba, desconexiones y ajustes durante la práctica (RF-39a).
 - [x] Módulo `progreso`: intentos con reenvío seguro (RF-23).
-- [ ] Módulo `progreso`: signos presentados, progreso y avance (RF-23, RF-44), repeticiones (RF-39b) y metas (RF-42).
+- [x] Módulo `progreso`: signos presentados, progreso y avance (RF-48, RF-44).
+- [ ] Módulo `progreso`: repeticiones (RF-39b) y metas (RF-42).
 - [ ] Módulo `reportes`: panel del tutor (RF-33) y exportaciones (RF-25, RF-28).

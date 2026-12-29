@@ -30,7 +30,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
   RF-08 (series) y de la tabla del alfabeto (ADR-0006). Hoy solo están el control por rol de RF-29,
   la carga inicial de RF-08, RF-56, sin servicio de correo real, RF-27, de RF-51, el registro de
   la autorización del titular y del acudiente, RF-31, sin el panel, y de RF-45 y RF-39a, la sesión
-  guiada ordinaria y la de prueba. De RF-23 está guardar intentos, sin el progreso. Todo sin pantallas.
+  guiada ordinaria y la de prueba. De RF-23 está guardar intentos y, de RF-48 y RF-44, las presentaciones, el progreso y el avance. Todo sin pantallas.
 - Sin RF en la especificación: la sincronización sin conexión. Si se retoma, primero se agrega
   a la especificación (regla de la raíz: nada se implementa sin un RF).
 
@@ -38,7 +38,7 @@ archivo en el mismo PR. Lo personal va en CLAUDE.local.md (no versionado). -->
 
 - Hoy solo existe el **esqueleto**: configuración validada, conexión a PostgreSQL, filtro de
   errores, OpenAPI, un endpoint de salud, las tablas del modelo relacional v2.2, la carga inicial de
-  datos, el módulo `contenidos` (solo la metodología predeterminada), el módulo `grupos` (estudiantes
+  datos, el módulo `contenidos` (la metodología predeterminada, sus módulos y sus signos), el módulo `grupos` (estudiantes
   adultos y menores, sus tutores, su código y los grupos de cada tutor), el módulo `progreso` (la sesión
   guiada ordinaria y la de prueba, con sus intentos) y el módulo
   `identidad`: entrada con correo y contraseña, sesiones de acceso, control por rol, límites de
@@ -76,11 +76,12 @@ src/
 │                           identidad.service.ts (servicio público), codigos.service.ts,
 │                           seudonimo.ts y campos-de-cuenta.ts;
 │                           tutores.controller.ts, para /v1/tutores
-├── contenidos/             contenidos.service.ts (servicio público): metodología predeterminada
+├── contenidos/             contenidos.service.ts (servicio público): metodología predeterminada, módulos y signos
 ├── grupos/                 grupos.service.ts y /v1/estudiantes: vínculos entre tutores y estudiantes;
 │                           grupos-de-tutor.service.ts y /v1/grupos
 ├── progreso/               sesiones-practica.service.ts, codigos-de-sesion.ts y /v1/sesiones-practica;
-│                           intentos.service.ts, intento.ts (forma) y resultado.ts, para sus intentos
+│                           intentos.service.ts, intento.ts (forma) y resultado.ts, para sus intentos;
+│                           presentaciones.service.ts, avance.ts (progreso) y uso.ts (momento y uso de la práctica)
 ├── prisma/                 PrismaService (conexión perezosa) y módulo global
 ├── salud/                  GET /v1/salud: estado de la API y de la base de datos
 └── generated/prisma/       Cliente generado por Prisma (no versionado)
@@ -333,6 +334,9 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - **Intentos** (`progreso/intentos.service.ts`): el reenvío se compara antes de juzgar nada. El fin se decide con
   el momento de la respuesta, no con el de llegada: `finDe` no sirve para eso. Un fin estimado avanza sin pasar
   del inicio de la siguiente práctica, y `ultima_actividad_en` nunca queda después de la hora del servidor.
+- **Progreso** (`progreso/avance.ts`): los aciertos se calculan siempre desde `Intento`, no sumando sobre lo guardado,
+  para que valgan los antiguos y los que llegan tarde. Una fase aprobada no cambia más. Todo lo que lo escriba
+  bloquea antes la cuenta del estudiante.
 - **Ajustes de una práctica:** el tiempo de cierre va a la sesión y al perfil en la misma transacción, con
   `IdentidadService.cambiarTiempoDeCierre`. El modo de narración nunca cambia el perfil.
 - **Listas de estudiantes y `GET /v1/grupos/{id}`**: todas sus consultas van en una transacción
