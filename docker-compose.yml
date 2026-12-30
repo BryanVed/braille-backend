@@ -1,4 +1,4 @@
-# Desarrollo local.
+# Desarrollo local. Los puertos solo se abren en este equipo (127.0.0.1), no en la red.
 #   Solo la base de datos:   docker compose up -d db
 #   Base de datos + API:      docker compose --profile completo up --build
 services:
@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: braille
       POSTGRES_DB: braille
     ports:
-      - '5467:5432'
+      - '127.0.0.1:5467:5432'
     volumes:
       - datos:/var/lib/postgresql/data
     healthcheck:
@@ -28,7 +28,7 @@ services:
       # Público, solo para desarrollo: la imagen corre como producción y lo exige (ADR-0024).
       SECRETO_CODIGOS: solo-para-desarrollo-no-protege-nada
     ports:
-      - '3000:3000'
+      - '127.0.0.1:3000:3000'
     depends_on:
       db:
         condition: service_healthy

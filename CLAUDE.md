@@ -99,7 +99,7 @@ Dockerfile                  Imagen de producción: migrate deploy, carga inicial
 | Comando                                        | Qué hace                                                          |
 | ---------------------------------------------- | ----------------------------------------------------------------- |
 | `pnpm install`                                 | Instala y genera el cliente de Prisma (`postinstall`)             |
-| `docker compose up -d db`                      | PostgreSQL de desarrollo en **localhost:5467**                    |
+| `docker compose up -d db`                      | PostgreSQL de desarrollo en **127.0.0.1:5467**                    |
 | `docker compose --profile completo up --build` | Base de datos + API en contenedores                               |
 | `pnpm start:dev`                               | API en http://localhost:3000 (`/v1/salud`, `/docs`, `/docs-json`) |
 | `pnpm build` / `pnpm start:prod`               | Compila a `dist/` y ejecuta `node dist/main.js`                   |
@@ -371,7 +371,9 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
 - Windows con PowerShell, Node.js 22.13+, pnpm 10.28 (corepack) y Docker Desktop. Finales de línea
   LF (`.gitattributes`).
 - El PostgreSQL de Docker usa el puerto **5467** del equipo, porque el 5432 lo ocupa otro
-  PostgreSQL. Dentro de Docker y en el CI sigue siendo 5432.
+  PostgreSQL. Dentro de Docker y en el CI sigue siendo 5432. Solo se abre en `127.0.0.1`, y así va en
+  `DATABASE_URL`: con `localhost`, `prisma migrate deploy` tardó unos 5 s más en el equipo Windows donde se
+  midió. La causa probable, sin aislar, es que ahí `localhost` se resuelve primero como `::1`.
 - Si Prisma se conecta a `localhost:5432`, el `.env` está desactualizado o hay una variable de
   entorno `DATABASE_URL` del sistema que tiene prioridad sobre el `.env`.
 
