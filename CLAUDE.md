@@ -372,7 +372,8 @@ detail?, instance?, errores? }`, con `type: 'about:blank'` y `content-type: appl
   LF (`.gitattributes`).
 - El PostgreSQL de Docker usa el puerto **5467** del equipo, porque el 5432 lo ocupa otro
   PostgreSQL. Dentro de Docker y en el CI sigue siendo 5432. Solo se abre en `127.0.0.1`, y así va en
-  `DATABASE_URL`: `localhost` prueba antes `::1` y `prisma migrate deploy` se demora unos segundos más.
+  `DATABASE_URL`: con `localhost`, `prisma migrate deploy` tardó unos 5 s más en el equipo Windows donde se
+  midió. La causa probable, sin aislar, es que ahí `localhost` se resuelve primero como `::1`.
 - Si Prisma se conecta a `localhost:5432`, el `.env` está desactualizado o hay una variable de
   entorno `DATABASE_URL` del sistema que tiene prioridad sobre el `.env`.
 
